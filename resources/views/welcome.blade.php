@@ -26,7 +26,7 @@
                         <a class="nav-link" href="#">Sự kiện</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="#">Câu lạc bộ</a>
+                        <a class="nav-link" href="{{ route('clubs.index') }}">Câu lạc bộ</a>
                     </li>
                 </ul>
             </div>
