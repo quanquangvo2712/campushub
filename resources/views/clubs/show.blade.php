@@ -70,11 +70,16 @@
             </div>
 
             {{-- Nút quay lại --}}
-            <a href="{{ route('clubs.index') }}"
-               class="btn btn-outline-light btn-sm flex-shrink-0 d-none d-md-inline-flex align-items-center gap-1"
-               id="btn-back-to-clubs">
-                <i class="bi bi-arrow-left"></i> Danh sách CLB
-            </a>
+            <div class="d-flex gap-2">
+    <a href="{{ route('clubs.index') }}"
+       class="btn btn-outline-light btn-sm flex-shrink-0 d-none d-md-inline-flex align-items-center">
+        <i class="bi bi-arrow-left me-1"></i> Danh sách CLB
+    </a>
+    <a href="{{ url('manage/clubs/' . $club->id . '/members') }}"
+       class="btn btn-warning btn-sm flex-shrink-0 d-inline-flex align-items-center fw-medium">
+        <i class="bi bi-people-fill me-1"></i> Quản lý thành viên
+    </a>
+</div>
         </div>
     </div>
 </section>
