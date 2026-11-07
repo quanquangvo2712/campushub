@@ -14,16 +14,17 @@ class ClubMemberController extends Controller
         private readonly ClubService $clubService
     ) {}
 
-    /** Danh sách thành viên của CLB. TODO: thêm middleware auth khi có Auth module. */
+    /** Danh sách thành viên của CLB kèm danh sách ban để phân ban. */
     public function index(int $clubId): View
     {
         $club    = $this->clubService->getClubById($clubId);
         $members = $this->clubService->getClubMembersForManager($clubId);
+        $bans    = $this->clubService->getBansByClub($clubId);
 
-        return view('clubs.manage.members.index', compact('club', 'members'));
+        return view('clubs.manage.members.index', compact('club', 'members', 'bans'));
     }
 
-    /** Cập nhật chức vụ và vai trò ban chủ nhiệm của một thành viên. */
+    /** Cập nhật chức vụ, vai trò ban chủ nhiệm và phân ban của một thành viên. */
     public function updateRole(
         UpdateMemberRoleRequest $request,
         int $clubId,
@@ -37,7 +38,7 @@ class ClubMemberController extends Controller
 
         return redirect()
             ->route('manage.clubs.members.index', $clubId)
-            ->with('success', 'Đã cập nhật vai trò thành viên thành công.');
+            ->with('success', 'Đã cập nhật vai trò và phân ban thành viên thành công.');
     }
 
     /** Xoá thành viên khỏi CLB. */

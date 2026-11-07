@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Ban;
 use App\Models\Club;
 use App\Models\ClubCategory;
 use App\Models\ClubMember;
@@ -127,8 +128,28 @@ class ClubSeeder extends Seeder
                         'sort_order'    => $pos['sort_order'],
                         'academic_year' => '2024-2025',
                         'avatar'        => null,
+                        'joined_at'     => now()->subMonths(6),
+                        'status'        => 'active',
                     ]
                 );
+            }
+
+            // Tạo ban mẫu cho mỗi CLB
+            $banNames = ['Ban Kỹ thuật', 'Ban Truyền thông', 'Ban Nội dung'];
+            $createdBans = [];
+            foreach ($banNames as $banName) {
+                $createdBans[] = Ban::firstOrCreate(
+                    ['club_id' => $club->id, 'name' => $banName],
+                    ['description' => null]
+                );
+            }
+
+            // Gán thành viên ban chủ nhiệm vào ban (mỗi thành viên vào 1 ban theo thứ tự)
+            $boardMembers = ClubMember::where('club_id', $club->id)->where('is_board', true)->get();
+            foreach ($boardMembers as $index => $member) {
+                if (isset($createdBans[$index])) {
+                    $member->bans()->syncWithoutDetaching([$createdBans[$index]->id]);
+                }
             }
         }
     }

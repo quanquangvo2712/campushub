@@ -25,13 +25,41 @@
                 {{ $members->total() }} thành viên
             </p>
         </div>
-        {{-- Nút quay lại trang chi tiết CLB --}}
-        <a href="{{ route('clubs.show', $club->slug) }}"
-           class="btn btn-outline-secondary btn-sm"
-           id="btn-back-to-club">
-            <i class="bi bi-arrow-left me-1"></i>Trang CLB
-        </a>
+        <div class="d-flex gap-2">
+            {{-- Nút tiếp nhận thành viên mới (UC7) --}}
+            <button type="button"
+                    class="btn btn-success btn-sm"
+                    data-bs-toggle="modal"
+                    data-bs-target="#modal-onboard-member"
+                    id="btn-onboard-member">
+                <i class="bi bi-person-plus-fill me-1"></i>Tiếp nhận thành viên
+            </button>
+            {{-- Nút quản lý ban --}}
+            <a href="{{ route('manage.clubs.bans.index', $club->id) }}"
+               class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-diagram-3 me-1"></i>Quản lý Ban
+            </a>
+            <a href="{{ route('clubs.show', $club->slug) }}"
+               class="btn btn-outline-secondary btn-sm"
+               id="btn-back-to-club">
+                <i class="bi bi-arrow-left me-1"></i>Trang CLB
+            </a>
+        </div>
     </div>
+
+    @if(session('success'))
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <i class="bi bi-check-circle-fill me-1"></i>{{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    @endif
+
+    @if(session('error'))
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ session('error') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+        </div>
+    @endif
 
     {{-- ===== BẢNG DANH SÁCH THÀNH VIÊN ===== --}}
     <div class="card shadow-sm border-0 rounded-3">
@@ -46,6 +74,7 @@
                             <th>Email</th>
                             <th style="width:11rem">Chức vụ</th>
                             <th class="text-center" style="width:8rem">Ban chủ nhiệm</th>
+                            <th style="width:9rem">Trạng thái</th>
                             <th style="width:9rem">Năm học NK</th>
                             <th class="text-center" style="width:10rem">Thao tác</th>
                         </tr>
@@ -78,6 +107,15 @@
                                             @if($member->user)
                                                 <div class="text-muted" style="font-size:.72rem">
                                                     <i class="bi bi-link-45deg"></i> Tài khoản liên kết
+                                                </div>
+                                            @endif
+                                            @if($member->bans->isNotEmpty())
+                                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                                    @foreach($member->bans as $ban)
+                                                        <span class="badge bg-info-subtle text-info" style="font-size:.65rem">
+                                                            <i class="bi bi-diagram-3 me-1"></i>{{ $ban->name }}
+                                                        </span>
+                                                    @endforeach
                                                 </div>
                                             @endif
                                         </div>
@@ -116,6 +154,17 @@
                                     @endif
                                 </td>
 
+                                {{-- Trạng thái membership --}}
+                                <td class="text-center">
+                                    @if($member->status === 'active')
+                                        <span class="badge bg-success-subtle text-success">Hoạt động</span>
+                                    @elseif($member->status === 'pending')
+                                        <span class="badge bg-warning-subtle text-warning">Chờ duyệt</span>
+                                    @else
+                                        <span class="badge bg-secondary-subtle text-secondary">Không hoạt động</span>
+                                    @endif
+                                </td>
+
                                 {{-- Năm học --}}
                                 <td class="small text-muted">
                                     {{ $member->academic_year ?? '—' }}
@@ -136,7 +185,8 @@
                                             data-is-board="{{ $member->is_board ? '1' : '0' }}"
                                             data-sort-order="{{ $member->sort_order }}"
                                             data-academic-year="{{ $member->academic_year }}"
-                                            data-action="{{ route('manage.clubs.members.updateRole', [$club->id, $member->id]) }}">
+                                            data-action="{{ route('manage.clubs.members.updateRole', [$club->id, $member->id]) }}"
+                                            data-ban-ids="{{ $member->bans->pluck('id')->join(',') }}">
                                         <i class="bi bi-pencil-square"></i>
                                     </button>
 
@@ -156,7 +206,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="text-center py-5 text-muted">
+                                <td colspan="8" class="text-center py-5 text-muted">
                                     <i class="bi bi-people display-5 d-block mb-2"></i>
                                     Chưa có thành viên nào trong câu lạc bộ này.
                                 </td>
@@ -279,6 +329,37 @@
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>
+
+                    @if($bans->isNotEmpty())
+                        <hr class="my-3">
+
+                        {{-- Phân ban trực thuộc --}}
+                        <div class="mb-1">
+                            <label class="form-label small fw-semibold d-block">
+                                <i class="bi bi-diagram-3 me-1"></i>Ban trực thuộc
+                                <span class="text-muted fw-normal">(có thể chọn nhiều)</span>
+                            </label>
+                            <div class="row g-2" id="ban-checkboxes">
+                                @foreach($bans as $ban)
+                                    <div class="col-6">
+                                        <div class="form-check">
+                                            <input class="form-check-input ban-checkbox"
+                                                   type="checkbox"
+                                                   name="ban_ids[]"
+                                                   id="ban-{{ $ban->id }}"
+                                                   value="{{ $ban->id }}">
+                                            <label class="form-check-label small" for="ban-{{ $ban->id }}">
+                                                {{ $ban->name }}
+                                            </label>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                            @error('ban_ids')
+                                <div class="text-danger small mt-1">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    @endif
                 </div>
 
                 <div class="modal-footer border-top">
@@ -339,6 +420,133 @@
     </div>
 </div>
 
+{{-- =================================================================
+     MODAL 3: TIẾP NHẬN THÀNH VIÊN MỚI (UC7)
+     ================================================================= --}}
+<div class="modal fade" id="modal-onboard-member" tabindex="-1"
+     aria-labelledby="modal-onboard-label" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-success text-white">
+                <h2 class="modal-title fs-6 fw-semibold" id="modal-onboard-label">
+                    <i class="bi bi-person-plus-fill me-2"></i>Tiếp nhận thành viên mới vào CLB
+                </h2>
+                <button type="button" class="btn-close btn-close-white"
+                        data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <form method="POST" action="{{ route('manage.clubs.members.onboard', $club->id) }}">
+                @csrf
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="onboard-fullname" class="form-label small fw-semibold">
+                                Họ và tên <span class="text-danger">*</span>
+                            </label>
+                            <input type="text"
+                                   class="form-control"
+                                   id="onboard-fullname"
+                                   name="full_name"
+                                   placeholder="Nguyễn Văn A"
+                                   maxlength="150"
+                                   required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="onboard-email" class="form-label small fw-semibold">Email</label>
+                            <input type="email"
+                                   class="form-control"
+                                   id="onboard-email"
+                                   name="email"
+                                   placeholder="example@uit.edu.vn">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="onboard-position" class="form-label small fw-semibold">
+                                Chức vụ
+                            </label>
+                            <input type="text"
+                                   class="form-control"
+                                   id="onboard-position"
+                                   name="position"
+                                   value="Thành viên"
+                                   maxlength="100">
+                        </div>
+                        <div class="col-md-6">
+                            <label for="onboard-joined-at" class="form-label small fw-semibold">
+                                Ngày tham gia
+                            </label>
+                            <input type="date"
+                                   class="form-control"
+                                   id="onboard-joined-at"
+                                   name="joined_at"
+                                   value="{{ now()->toDateString() }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold d-block">Trạng thái</label>
+                            <select class="form-select" name="status">
+                                <option value="active">Hoạt động</option>
+                                <option value="pending">Chờ duyệt</option>
+                                <option value="inactive">Không hoạt động</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold d-block">Vai trò BCN</label>
+                            <div class="form-check form-check-inline mt-1">
+                                <input class="form-check-input" type="radio"
+                                       name="is_board" id="onboard-board-no" value="0" checked>
+                                <label class="form-check-label small" for="onboard-board-no">Thành viên</label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="radio"
+                                       name="is_board" id="onboard-board-yes" value="1">
+                                <label class="form-check-label small" for="onboard-board-yes">
+                                    <i class="bi bi-star-fill text-warning me-1"></i>BCN
+                                </label>
+                            </div>
+                        </div>
+
+                        @if($bans->isNotEmpty())
+                            <div class="col-12">
+                                <hr class="my-2">
+                                <label class="form-label small fw-semibold d-block">
+                                    <i class="bi bi-diagram-3 me-1"></i>Phân ban trực thuộc
+                                    <span class="text-muted fw-normal">(có thể chọn nhiều ban)</span>
+                                </label>
+                                <div class="row g-2">
+                                    @foreach($bans as $ban)
+                                        <div class="col-md-4 col-6">
+                                            <div class="form-check">
+                                                <input class="form-check-input"
+                                                       type="checkbox"
+                                                       name="ban_ids[]"
+                                                       id="onboard-ban-{{ $ban->id }}"
+                                                       value="{{ $ban->id }}">
+                                                <label class="form-check-label small" for="onboard-ban-{{ $ban->id }}">
+                                                    {{ $ban->name }}
+                                                </label>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                                @error('ban_ids')
+                                    <div class="text-danger small mt-1">{{ $message }}</div>
+                                @enderror
+                            </div>
+                        @endif
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-secondary btn-sm"
+                            data-bs-dismiss="modal">
+                        <i class="bi bi-x-lg me-1"></i>Huỷ
+                    </button>
+                    <button type="submit" class="btn btn-success btn-sm">
+                        <i class="bi bi-check-lg me-1"></i>Xác nhận thêm thành viên
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 @endsection
 
 @push('scripts')
@@ -356,28 +564,32 @@ document.addEventListener('DOMContentLoaded', function () {
         modalEditRole.addEventListener('show.bs.modal', function (event) {
             const btn = event.relatedTarget; // Nút đã kích hoạt modal
 
-            // Lấy thông tin từ data attribute của nút
-            const memberId    = btn.dataset.memberId;
-            const memberName  = btn.dataset.memberName;
-            const position    = btn.dataset.position;
-            const isBoard     = btn.dataset.isBoard;
-            const sortOrder   = btn.dataset.sortOrder;
+            const memberName   = btn.dataset.memberName;
+            const position     = btn.dataset.position;
+            const isBoard      = btn.dataset.isBoard;
+            const sortOrder    = btn.dataset.sortOrder;
             const academicYear = btn.dataset.academicYear;
-            const action      = btn.dataset.action;
+            const action       = btn.dataset.action;
+            const banIds       = btn.dataset.banIds
+                                   ? btn.dataset.banIds.split(',').map(Number).filter(Boolean)
+                                   : [];
 
-            // Điền vào form
             modalEditRole.querySelector('#modal-member-name').textContent   = memberName;
             modalEditRole.querySelector('#input-position').value             = position;
             modalEditRole.querySelector('#input-sort-order').value           = sortOrder;
             modalEditRole.querySelector('#input-academic-year').value        = academicYear !== 'null' ? academicYear : '';
             modalEditRole.querySelector('#form-edit-role').action            = action;
 
-            // Chọn radio is_board
             if (isBoard === '1') {
                 modalEditRole.querySelector('#radio-board-yes').checked = true;
             } else {
                 modalEditRole.querySelector('#radio-board-no').checked = true;
             }
+
+            /** Đồng bộ trạng thái checkbox Ban trực thuộc */
+            modalEditRole.querySelectorAll('.ban-checkbox').forEach(function (cb) {
+                cb.checked = banIds.includes(parseInt(cb.value, 10));
+            });
         });
     }
 
@@ -387,12 +599,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (modalDelete) {
         modalDelete.addEventListener('show.bs.modal', function (event) {
             const btn = event.relatedTarget;
-
-            const memberName = btn.dataset.memberName;
-            const action     = btn.dataset.action;
-
-            modalDelete.querySelector('#modal-delete-member-name').textContent = memberName;
-            modalDelete.querySelector('#form-delete-member').action             = action;
+            modalDelete.querySelector('#modal-delete-member-name').textContent = btn.dataset.memberName;
+            modalDelete.querySelector('#form-delete-member').action             = btn.dataset.action;
         });
     }
 
