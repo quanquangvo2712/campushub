@@ -20,7 +20,7 @@
             </div>
             <div class="home-hero-art">
                 <div class="home-art-tags"><span>✦ AI &amp; Tech</span><span>♡ Tình nguyện</span></div>
-                <img src="{{ asset('image/anhminhhoa.png') }}" alt="Các thành viên UniClub cùng học tập và sáng tạo">
+                <img src="{{ asset('image/img.png') }}" alt="Các thành viên UniClub cùng học tập và sáng tạo">
                 <div class="home-art-caption"><span>✦ Marketing</span><span>✓ Kỹ năng mềm</span></div>
             </div>
             <span class="home-hero-orbit home-hero-orbit-one"></span>
