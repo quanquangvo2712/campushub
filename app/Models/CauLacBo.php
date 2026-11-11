@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\CauLacBoTrangThai;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CauLacBo extends Model
 {
@@ -35,6 +37,22 @@ class CauLacBo extends Model
         return [
             'MaDanhMucCLB' => 'integer',
             'NgayTao' => 'datetime',
+            'TrangThai' => CauLacBoTrangThai::class,
         ];
+    }
+
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(ThanhVienCLB::class, 'MaCLB', 'MaCLB');
+    }
+
+    public function dotTuyenThanhViens(): HasMany
+    {
+        return $this->hasMany(DotTuyenThanhVien::class, 'MaCLB', 'MaCLB');
+    }
+
+    public function suKiens(): HasMany
+    {
+        return $this->hasMany(SuKien::class, 'MaCLB', 'MaCLB');
     }
 }

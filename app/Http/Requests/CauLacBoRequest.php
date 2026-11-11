@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\CauLacBoTrangThai;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class CauLacBoRequest extends FormRequest
 {
@@ -30,7 +32,7 @@ class CauLacBoRequest extends FormRequest
             'MoTa' => ['sometimes', 'nullable', 'string'],
             'Email' => ['sometimes', 'nullable', 'email', 'max:255'],
             'SDT' => ['sometimes', 'nullable', 'string', 'max:30'],
-            'TrangThai' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'TrangThai' => ['sometimes', 'nullable', Rule::enum(CauLacBoTrangThai::class)],
             'URLLogo' => ['sometimes', 'nullable', $imageRule],
             'URLAnhNen' => ['sometimes', 'nullable', $imageRule],
             'MaDanhMucCLB' => ['sometimes', 'nullable', 'integer', 'min:1'],

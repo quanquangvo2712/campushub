@@ -8,15 +8,15 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('su_kiens', function (Blueprint $table) {
-            $table->boolean('DaDanhDau')->default(false);
+        Schema::table('nguoi_dungs', function (Blueprint $table): void {
+            $table->rememberToken();
         });
     }
 
     public function down(): void
     {
-        Schema::table('su_kiens', function (Blueprint $table) {
-            $table->dropColumn('DaDanhDau');
+        Schema::table('nguoi_dungs', function (Blueprint $table): void {
+            $table->dropRememberToken();
         });
     }
 };

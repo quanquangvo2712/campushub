@@ -5,6 +5,22 @@
 @section('content')
     <div class="sync-status"><span></span> HỆ THỐNG VẬN HÀNH CLB SINH VIÊN</div>
 
+    <nav class="club-section-tabs" aria-label="Phân loại câu lạc bộ">
+        <a class="club-section-tab {{ $tab === 'managed' ? 'is-active' : '' }}" href="{{ route('caulacbo.index', ['tab' => 'managed']) }}" @if($tab === 'managed') aria-current="page" @endif>
+            <span class="club-section-tab-dot"></span>
+            <span>Câu lạc bộ đang quản lý</span>
+            <b>{{ $tab === 'managed' ? $stats['clubs'] : $managedClubCount }}</b>
+        </a>
+        <a class="club-section-tab {{ $tab === 'joined' ? 'is-active' : '' }}" href="{{ route('caulacbo.index', ['tab' => 'joined']) }}" @if($tab === 'joined') aria-current="page" @endif>
+            <span class="club-section-tab-icon" aria-hidden="true">♧</span>
+            <span>Câu lạc bộ đã tham gia</span>
+            <b>{{ $joinedClubCount }}</b>
+        </a>
+    </nav>
+
+    @if($tab === 'joined')
+        @include('caulacbo.joined')
+    @else
     <section class="page-intro club-page-intro">
         <div>
             <div class="eyebrow">UNICLUB <span>/</span> QUẢN LÝ CÂU LẠC BỘ</div>
@@ -101,7 +117,7 @@
                         $editHasErrors = $errors->any()
                             && old('club_form_mode') === 'edit'
                             && (string) old('club_form_id') === (string) $club->MaCLB;
-                        $statusLabel = str_replace('_', ' ', $club->TrangThai ?: 'CHUA_CAP_NHAT');
+                        $statusLabel = str_replace('_', ' ', $club->TrangThai?->value ?? 'CHUA_CAP_NHAT');
                         $latestEvent = $club->latest_event;
                     @endphp
                     <article class="club-row" id="club-{{ $club->MaCLB }}">
@@ -133,8 +149,7 @@
                         </div>
                         <span class="checkin-badge {{ $club->is_active ? 'checkin-open' : '' }}"><i></i>{{ $statusLabel }}</span>
                         <div class="event-actions club-row-actions">
-                            <a class="event-action event-action-primary" href="{{ route('sukien.create', ['ma_clb' => $club->MaCLB]) }}">＋ Sự kiện</a>
-                            <a class="event-action event-action-detail" href="{{ route('sukien.index', ['ma_clb' => $club->MaCLB]) }}">Danh sách</a>
+                            <a class="event-action event-action-primary" href="{{ route('sukien.index', ['ma_clb' => $club->MaCLB]) }}">Quản lý câu lạc bộ</a>
                             <button class="event-action event-action-edit" type="button" data-open-club-edit="club-edit-{{ $club->MaCLB }}">Sửa</button>
                             <form action="{{ route('caulacbo.destroy', $club->MaCLB) }}" method="POST" onsubmit="return confirm('Bạn có chắc muốn xóa câu lạc bộ này?')">
                                 @csrf
@@ -209,4 +224,5 @@
             </form>
         </section>
     </dialog>
+    @endif
 @endsection

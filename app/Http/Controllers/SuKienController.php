@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\BulkSuKienRequest;
 use App\Http\Requests\SuKienRequest;
+use App\Services\CauLacBoService;
 use App\Services\SuKienService;
 use Illuminate\Http\Request;
 
@@ -11,8 +12,10 @@ class SuKienController extends Controller
 {
     protected SuKienService $suKienService;
 
-    public function __construct(SuKienService $suKienService)
-    {
+    public function __construct(
+        SuKienService $suKienService,
+        protected CauLacBoService $cauLacBoService,
+    ) {
         $this->suKienService = $suKienService;
     }
 
@@ -26,6 +29,9 @@ class SuKienController extends Controller
                 $request->query('trang_thai'),
                 $request->query('q'),
                 $request->boolean('marked'),
+                $request->integer('ma_clb') ?: null,
+            ),
+            'managementNavigation' => $this->cauLacBoService->getManagementNavigationData(
                 $request->integer('ma_clb') ?: null,
             ),
         ]);
@@ -88,8 +94,7 @@ class SuKienController extends Controller
      */
     public function destroy(string $id)
     {
-        $clubId = $this->suKienService->getById($id)->MaCLB;
-        $this->suKienService->delete($id);
+        $clubId = $this->suKienService->deleteAndGetClubId($id);
 
         return redirect()->route('sukien.index', $clubId ? ['ma_clb' => $clubId] : [])
             ->with('success', 'Đã xóa sự kiện thành công!');

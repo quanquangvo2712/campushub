@@ -59,15 +59,45 @@
         <input class="event-input" type="number" name="MaDanhMucSuKien" value="{{ old('MaDanhMucSuKien', $event?->MaDanhMucSuKien) }}" min="1" placeholder="Nhập mã danh mục" @readonly($formReadonly)>
     </label>
 
+    <fieldset class="event-field event-type-field event-field-full">
+        <legend>Loại sự kiện</legend>
+        <div class="event-type-inline-options">
+            @foreach (\App\Enums\SuKienLoai::cases() as $loai)
+                <label class="event-type-inline-option">
+                    <input type="radio" name="LoaiSuKien" value="{{ $loai->value }}" @checked(old('LoaiSuKien', $event?->LoaiSuKien?->value ?? 'NOI_BO') === $loai->value) @disabled($formReadonly)>
+                    {{ $loai->value === 'NOI_BO' ? 'Nội bộ' : 'Công khai' }}
+                </label>
+            @endforeach
+        </div>
+    </fieldset>
+
+    <div class="event-field event-field-full" data-internal-field>
+        <label for="event-internal-category"><span>Phân loại nội bộ</span></label>
+        <select class="event-input" id="event-internal-category" name="PhanLoaiNoiBo" @disabled($formReadonly)>
+            <option value="">Không chọn</option>
+            @foreach (\App\Enums\SuKienPhanLoaiNoiBo::cases() as $phanLoai)
+                <option value="{{ $phanLoai->value }}" @selected(old('PhanLoaiNoiBo', $event?->PhanLoaiNoiBo?->value) === $phanLoai->value)>
+                    {{ $phanLoai->value === 'SINH_HOAT_DINH_KY' ? 'Sinh hoạt định kỳ' : 'Sự kiện nội bộ' }}
+                </option>
+            @endforeach
+        </select>
+        <small class="event-background-help">Sự kiện công khai không có phân loại nội bộ.</small>
+    </div>
+
     <label class="event-field">
         <span>Số lượng tối đa <b>*</b></span>
         <input class="event-input" type="number" name="SoLuongToiDa" value="{{ old('SoLuongToiDa', $event?->SoLuongToiDa ?? 50) }}" min="1" required @readonly($formReadonly)>
     </label>
 
-    <label class="event-field">
-        <span>Trạng thái <b>*</b></span>
-        <input class="event-input" type="text" name="TrangThai" value="{{ old('TrangThai', $event?->TrangThai ?? 'CHUA_MO_DANG_KY') }}" maxlength="100" required placeholder="Nhập trạng thái sự kiện" @readonly($formReadonly)>
-    </label>
+    <div class="event-field">
+        <span>Trạng thái</span>
+        <output class="event-input">
+            {{ $event?->TrangThai?->value
+                ? str_replace('_', ' ', $event->TrangThai->value)
+                : 'Sẽ tự động tính theo thời gian đã đặt' }}
+        </output>
+        <small class="event-background-help">Trạng thái tự động cập nhật theo các mốc thời gian.</small>
+    </div>
 
     <label class="event-field event-field-full">
         <span>Địa điểm</span>
@@ -75,8 +105,8 @@
     </label>
 
     @foreach([
-        'ThoiGianMoDangKy' => ['Thời gian mở đăng ký', false],
-        'ThoiGianDongDangKy' => ['Thời gian đóng đăng ký', false],
+        'ThoiGianMoDangKy' => ['Thời gian mở đăng ký', true],
+        'ThoiGianDongDangKy' => ['Thời gian đóng đăng ký', true],
         'ThoiGianBatDau' => ['Thời gian bắt đầu', true],
         'ThoiGianKetThuc' => ['Thời gian kết thúc', true],
     ] as $field => [$label, $required])

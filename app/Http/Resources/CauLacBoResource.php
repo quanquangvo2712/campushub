@@ -18,7 +18,7 @@ class CauLacBoResource extends JsonResource
             'mo_ta' => $this->MoTa,
             'email' => $this->Email,
             'sdt' => $this->SDT,
-            'trang_thai' => $this->TrangThai,
+            'trang_thai' => $this->TrangThai?->value,
             'url_logo' => $this->URLLogo,
             'url_anh_nen' => $this->URLAnhNen,
             'ngay_tao' => $this->NgayTao?->format('Y-m-d H:i:s'),

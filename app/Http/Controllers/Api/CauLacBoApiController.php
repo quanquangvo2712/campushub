@@ -11,9 +11,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class CauLacBoApiController extends Controller
 {
-    public function __construct(private readonly CauLacBoService $cauLacBoService)
-    {
-    }
+    public function __construct(private readonly CauLacBoService $cauLacBoService) {}
 
     public function index(): AnonymousResourceCollection
     {

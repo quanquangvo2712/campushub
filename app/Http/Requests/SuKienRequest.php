@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\SuKienLoai;
+use App\Enums\SuKienPhanLoaiNoiBo;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator as ValidationValidator;
 
 class SuKienRequest extends FormRequest
@@ -50,6 +53,10 @@ class SuKienRequest extends FormRequest
 
         if ($normalized !== []) {
             $this->merge($normalized);
+        }
+
+        if ($this->input('LoaiSuKien') === SuKienLoai::CONG_KHAI->value) {
+            $this->merge(['PhanLoaiNoiBo' => null]);
         }
     }
 
@@ -120,11 +127,12 @@ class SuKienRequest extends FormRequest
             ],
             'DiaDiem' => 'nullable|string|max:255',
             'SoLuongToiDa' => 'required|integer|min:1',
-            'ThoiGianMoDangKy' => 'nullable|date',
-            'ThoiGianDongDangKy' => 'nullable|date',
-            'ThoiGianBatDau' => 'required|date',
+            'ThoiGianMoDangKy' => 'required|date',
+            'ThoiGianDongDangKy' => 'required|date|after:ThoiGianMoDangKy',
+            'ThoiGianBatDau' => 'required|date|after_or_equal:ThoiGianDongDangKy',
             'ThoiGianKetThuc' => 'required|date|after_or_equal:ThoiGianBatDau',
-            'TrangThai' => 'required|string|max:100',
+            'LoaiSuKien' => ['sometimes', 'required', Rule::enum(SuKienLoai::class)],
+            'PhanLoaiNoiBo' => ['sometimes', 'nullable', Rule::enum(SuKienPhanLoaiNoiBo::class)],
             'MaCLB' => 'nullable|integer|min:1',
             'MaDanhMucSuKien' => 'nullable|integer|min:1',
         ];
@@ -134,8 +142,8 @@ class SuKienRequest extends FormRequest
     {
         return [
             'TenSuKien.required' => 'Tên sự kiện không được để trống.',
-            'ThoiGianDongDangKy.after_or_equal' => 'Thời gian đóng đăng ký phải sau hoặc bằng thời gian mở đăng ký.',
-            'ThoiGianBatDau.after_or_equal' => 'Sự kiện phải bắt đầu sau khi đóng đăng ký.',
+            'ThoiGianDongDangKy.after' => 'Thời gian đóng đăng ký phải sau thời gian mở đăng ký.',
+            'ThoiGianBatDau.after_or_equal' => 'Sự kiện phải bắt đầu sau hoặc bằng thời gian đóng đăng ký.',
             'ThoiGianKetThuc.after_or_equal' => 'Thời gian kết thúc phải sau hoặc bằng thời gian bắt đầu.',
             'SoLuongToiDa.min' => 'Số lượng tối đa phải ít nhất là 1.',
         ];

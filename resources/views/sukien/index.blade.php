@@ -5,6 +5,11 @@
 @section('content')
     <div class="sync-status"><span></span> Đã đồng bộ dữ liệu thời gian thực <i>·</i> Cập nhật {{ now()->format('H:i') }}</div>
 
+    @if ($managementNavigation)
+        @php($activeManagementTab = 'events')
+        @include('caulacbo.management-tabs')
+    @endif
+
     <section class="page-intro">
         <div>
             <div class="eyebrow">UNICLUB <span>/</span> QUẢN LÝ SỰ KIỆN</div>
@@ -138,7 +143,7 @@
                         </div>
 
                         <span class="checkin-badge checkin-open">
-                            <i></i>{{ str_replace('_', ' ', $item->TrangThai) }}
+                            <i></i>{{ str_replace('_', ' ', $item->TrangThai->value) }}
                         </span>
 
                         <div class="event-actions">

@@ -25,7 +25,9 @@ class SuKienResource extends JsonResource
             'thoi_gian_dong_dang_ky' => $this->ThoiGianDongDangKy?->format('Y-m-d H:i:s'),
             'thoi_gian_bat_dau' => $this->ThoiGianBatDau?->format('Y-m-d H:i:s'),
             'thoi_gian_ket_thuc' => $this->ThoiGianKetThuc?->format('Y-m-d H:i:s'),
-            'trang_thai' => $this->TrangThai,
+            'trang_thai' => $this->TrangThai?->value,
+            'loai_su_kien' => $this->LoaiSuKien?->value,
+            'phan_loai_noi_bo' => $this->PhanLoaiNoiBo?->value,
             'ma_clb' => $this->MaCLB,
             'ma_danh_muc_su_kien' => $this->MaDanhMucSuKien,
         ];

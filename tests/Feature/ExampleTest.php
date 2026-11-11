@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\SuKienTrangThai;
 use App\Models\SuKien;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -26,10 +27,11 @@ class ExampleTest extends TestCase
             ->assertSee('Học tập &amp; Hoạt động cùng UniClub', false)
             ->assertSee('Hồ sơ sinh viên &amp; Hoạt động CLB', false)
             ->assertSee('CLB đang mở đơn đăng ký')
-            ->assertSee('image/anhminhhoa.png')
-            ->assertSee('image/club-codestorm.svg')
-            ->assertSee('image/club-volunteer.svg')
-            ->assertSee('image/club-language.svg');
+            ->assertSee('Đăng nhập để xem thông tin cá nhân')
+            ->assertSee('0 CLB')
+            ->assertDontSee('CodeStorm')
+            ->assertDontSee('club-volunteer.svg')
+            ->assertDontSee('club-language.svg');
     }
 
     public function test_the_event_list_routes_event_creation_through_club_management(): void
@@ -50,6 +52,8 @@ class ExampleTest extends TestCase
             ->assertSee('accept="image/*"', false)
             ->assertSee('name="MaCLB" value="2"', false)
             ->assertSee('name="MaDanhMucSuKien"', false)
+            ->assertSee('name="LoaiSuKien"', false)
+            ->assertSee('name="PhanLoaiNoiBo"', false)
             ->assertSee('name="ThoiGianMoDangKy"', false)
             ->assertSee('name="ThoiGianDongDangKy"', false)
             ->assertSee('type="date" name="ThoiGianBatDau"', false)
@@ -59,6 +63,8 @@ class ExampleTest extends TestCase
 
     public function test_event_form_combines_calendar_dates_with_24_hour_times(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-03 12:00:00'));
+
         $this->post(route('sukien.store'), [
             'TenSuKien' => 'Sự kiện lịch và giờ',
             'SoLuongToiDa' => 40,
@@ -70,7 +76,8 @@ class ExampleTest extends TestCase
             'ThoiGianBatDau_time' => '09:30',
             'ThoiGianKetThuc' => '2026-11-06',
             'ThoiGianKetThuc_time' => '11:00',
-            'TrangThai' => 'DANG_MO_DANG_KY',
+            'LoaiSuKien' => 'NOI_BO',
+            'PhanLoaiNoiBo' => 'SINH_HOAT_DINH_KY',
             'MaCLB' => 2,
         ])->assertRedirect(route('sukien.index', ['ma_clb' => 2]));
 
@@ -81,6 +88,8 @@ class ExampleTest extends TestCase
             'ThoiGianBatDau' => '2026-11-06 09:30:00',
             'ThoiGianKetThuc' => '2026-11-06 11:00:00',
             'MaCLB' => 2,
+            'LoaiSuKien' => 'NOI_BO',
+            'PhanLoaiNoiBo' => 'SINH_HOAT_DINH_KY',
         ]);
     }
 
@@ -91,10 +100,13 @@ class ExampleTest extends TestCase
         $this->from($createUrl)->post(route('sukien.store'), [
             'TenSuKien' => 'Sự kiện thiếu giờ',
             'SoLuongToiDa' => 40,
+            'ThoiGianMoDangKy' => '2026-11-05',
+            'ThoiGianMoDangKy_time' => '08:00',
+            'ThoiGianDongDangKy' => '2026-11-05',
+            'ThoiGianDongDangKy_time' => '18:00',
             'ThoiGianBatDau' => '2026-11-06',
             'ThoiGianKetThuc' => '2026-11-06',
             'ThoiGianKetThuc_time' => '11:00',
-            'TrangThai' => 'CHUA_MO_DANG_KY',
             'MaCLB' => 2,
         ])->assertRedirect($createUrl);
 
@@ -118,16 +130,46 @@ class ExampleTest extends TestCase
             'ThoiGianDongDangKy',
             'ThoiGianBatDau',
             'ThoiGianKetThuc',
-            'TrangThai',
+            'LoaiSuKien',
+            'PhanLoaiNoiBo',
             'MaCLB',
             'MaDanhMucSuKien',
         ]));
         $this->assertFalse(Schema::hasColumn('su_kiens', 'id'));
-        $this->assertFalse(Schema::hasColumn('su_kiens', 'LoaiSuKien'));
+        $this->assertFalse(Schema::hasColumn('su_kiens', 'TrangThai'));
+    }
+
+    public function test_event_status_is_calculated_from_registration_and_event_times(): void
+    {
+        $event = SuKien::create([
+            'TenSuKien' => 'Sự kiện trạng thái tự động',
+            'SoLuongToiDa' => 20,
+            'ThoiGianMoDangKy' => '2026-11-05 09:00:00',
+            'ThoiGianDongDangKy' => '2026-11-05 18:00:00',
+            'ThoiGianBatDau' => '2026-11-06 09:00:00',
+            'ThoiGianKetThuc' => '2026-11-06 11:00:00',
+        ]);
+
+        $this->travelTo(Carbon::parse('2026-11-05 08:59:59'));
+        $this->assertSame(SuKienTrangThai::CHUA_MO_DANG_KY, $event->TrangThai);
+
+        $this->travelTo(Carbon::parse('2026-11-05 09:00:00'));
+        $this->assertSame(SuKienTrangThai::DANG_MO_DANG_KY, $event->TrangThai);
+
+        $this->travelTo(Carbon::parse('2026-11-05 18:00:00'));
+        $this->assertSame(SuKienTrangThai::DA_DONG_DANG_KY, $event->TrangThai);
+
+        $this->travelTo(Carbon::parse('2026-11-06 09:00:00'));
+        $this->assertSame(SuKienTrangThai::SAP_DIEN_RA, $event->TrangThai);
+
+        $this->travelTo(Carbon::parse('2026-11-06 11:00:00'));
+        $this->assertSame(SuKienTrangThai::DA_DONG_DANG_KY, $event->TrangThai);
     }
 
     public function test_event_api_returns_the_new_event_attributes(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-03 12:00:00'));
+
         $this->postJson('/api/sukien', [
             'TenSuKien' => 'Sự kiện API',
             'MoTa' => 'Mô tả API',
@@ -138,15 +180,29 @@ class ExampleTest extends TestCase
             'ThoiGianDongDangKy' => '2026-11-05 18:00:00',
             'ThoiGianBatDau' => '2026-11-06 09:00:00',
             'ThoiGianKetThuc' => '2026-11-06 10:00:00',
-            'TrangThai' => 'DANG_MO_DANG_KY',
+            'LoaiSuKien' => 'CONG_KHAI',
+            'PhanLoaiNoiBo' => 'SU_KIEN_NOI_BO',
             'MaCLB' => 3,
             'MaDanhMucSuKien' => 7,
         ])->assertCreated()
             ->assertJsonPath('data.ten_su_kien', 'Sự kiện API')
             ->assertJsonPath('data.url_anh_nen', 'https://example.test/api.jpg')
             ->assertJsonPath('data.trang_thai', 'DANG_MO_DANG_KY')
+            ->assertJsonPath('data.loai_su_kien', 'CONG_KHAI')
+            ->assertJsonPath('data.phan_loai_noi_bo', null)
             ->assertJsonPath('data.ma_clb', 3)
             ->assertJsonPath('data.ma_danh_muc_su_kien', 7);
+
+        $this->postJson('/api/sukien', [
+            'TenSuKien' => 'Sự kiện có loại không hợp lệ',
+            'SoLuongToiDa' => 20,
+            'ThoiGianBatDau' => '2026-11-06 09:00:00',
+            'ThoiGianKetThuc' => '2026-11-06 10:00:00',
+            'LoaiSuKien' => 'KHONG_HOP_LE',
+            'PhanLoaiNoiBo' => 'KHONG_HOP_LE',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['LoaiSuKien', 'PhanLoaiNoiBo']);
+
     }
 
     public function test_event_background_image_can_be_uploaded_and_replaced(): void
@@ -156,9 +212,10 @@ class ExampleTest extends TestCase
         $this->post(route('sukien.store'), [
             'TenSuKien' => 'Sự kiện có ảnh nền',
             'SoLuongToiDa' => 40,
+            'ThoiGianMoDangKy' => '2026-11-05 09:00:00',
+            'ThoiGianDongDangKy' => '2026-11-05 18:00:00',
             'ThoiGianBatDau' => '2026-11-06 09:00:00',
             'ThoiGianKetThuc' => '2026-11-06 10:00:00',
-            'TrangThai' => 'DANG_MO_DANG_KY',
             'URLAnhNen' => UploadedFile::fake()->create('background.jpg', 100, 'image/jpeg'),
         ])->assertRedirect(route('sukien.index'));
 
@@ -170,9 +227,10 @@ class ExampleTest extends TestCase
             '_method' => 'PUT',
             'TenSuKien' => $event->TenSuKien,
             'SoLuongToiDa' => 40,
+            'ThoiGianMoDangKy' => '2026-11-05 09:00:00',
+            'ThoiGianDongDangKy' => '2026-11-05 18:00:00',
             'ThoiGianBatDau' => '2026-11-06 09:00:00',
             'ThoiGianKetThuc' => '2026-11-06 10:00:00',
-            'TrangThai' => 'DANG_MO_DANG_KY',
             'URLAnhNen' => UploadedFile::fake()->create('replacement.png', 100, 'image/png'),
         ])->assertRedirect(route('sukien.index'));
 
@@ -189,18 +247,20 @@ class ExampleTest extends TestCase
         $event = SuKien::create([
             'TenSuKien' => 'Sự kiện giữ ảnh',
             'SoLuongToiDa' => 20,
+            'ThoiGianMoDangKy' => '2026-11-05 09:00:00',
+            'ThoiGianDongDangKy' => '2026-11-05 18:00:00',
             'ThoiGianBatDau' => '2026-11-06 09:00:00',
             'ThoiGianKetThuc' => '2026-11-06 10:00:00',
-            'TrangThai' => 'SAP_DIEN_RA',
             'URLAnhNen' => 'https://example.test/current.jpg',
         ]);
 
         $this->put(route('sukien.update', $event->MaSuKien), [
             'TenSuKien' => 'Sự kiện giữ ảnh sau sửa',
             'SoLuongToiDa' => 20,
+            'ThoiGianMoDangKy' => '2026-11-05 09:00:00',
+            'ThoiGianDongDangKy' => '2026-11-05 18:00:00',
             'ThoiGianBatDau' => '2026-11-06 09:00:00',
             'ThoiGianKetThuc' => '2026-11-06 10:00:00',
-            'TrangThai' => 'SAP_DIEN_RA',
         ])->assertRedirect(route('sukien.index'));
 
         $this->assertDatabaseHas('su_kiens', [
@@ -222,7 +282,6 @@ class ExampleTest extends TestCase
                 'ThoiGianBatDau' => '2026-11-06 09:00:00',
                 'ThoiGianKetThuc' => '2026-11-06 10:00:00',
                 'SoLuongToiDa' => 50,
-                'TrangThai' => 'CHUA_MO_DANG_KY',
             ])->assertRedirect($createUrl);
 
         $this->get($createUrl)
@@ -233,6 +292,8 @@ class ExampleTest extends TestCase
 
     public function test_edit_and_detail_pages_use_the_shared_event_form(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-03 12:00:00'));
+
         $event = SuKien::create([
             'TenSuKien' => 'Workshop thử nghiệm',
             'MoTa' => 'Mô tả chi tiết',
@@ -243,7 +304,6 @@ class ExampleTest extends TestCase
             'ThoiGianBatDau' => '2026-11-06 09:00:00',
             'ThoiGianKetThuc' => '2026-11-06 10:00:00',
             'SoLuongToiDa' => 80,
-            'TrangThai' => 'DANG_MO_DANG_KY',
             'MaCLB' => 2,
             'MaDanhMucSuKien' => 3,
         ]);
@@ -256,7 +316,8 @@ class ExampleTest extends TestCase
             ->assertSee('value="Hội trường A"', false)
             ->assertSee('value="80"', false)
             ->assertSee('value="2"', false)
-            ->assertSee('DANG_MO_DANG_KY')
+            ->assertSee('DANG MO DANG KY')
+            ->assertDontSee('name="TrangThai"', false)
             ->assertSee('name="_method" value="PUT"', false)
             ->assertSee('Lưu thay đổi');
 
@@ -278,7 +339,6 @@ class ExampleTest extends TestCase
             'ThoiGianBatDau' => '2026-11-06 09:00:00',
             'ThoiGianKetThuc' => '2026-11-06 10:00:00',
             'SoLuongToiDa' => 80,
-            'TrangThai' => 'DA_DONG_DANG_KY',
             'MaCLB' => 2,
             'MaDanhMucSuKien' => 3,
         ])->assertRedirect(route('sukien.index', ['ma_clb' => 2]));
@@ -287,12 +347,13 @@ class ExampleTest extends TestCase
             'MaSuKien' => $event->MaSuKien,
             'TenSuKien' => 'Workshop đã cập nhật',
             'DiaDiem' => 'Hội trường B',
-            'TrangThai' => 'DA_DONG_DANG_KY',
         ]);
     }
 
     public function test_event_detail_links_to_attendance_dashboard_and_home_replaces_attendance_nav(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-06 09:30:00'));
+
         $event = SuKien::create([
             'TenSuKien' => 'Buổi sinh hoạt CLB',
             'ThoiGianMoDangKy' => '2026-11-01 09:00:00',
@@ -300,7 +361,6 @@ class ExampleTest extends TestCase
             'ThoiGianBatDau' => '2026-11-06 09:00:00',
             'ThoiGianKetThuc' => '2026-11-06 10:00:00',
             'SoLuongToiDa' => 60,
-            'TrangThai' => 'SAP_DIEN_RA',
         ]);
 
         $this->get(route('sukien.show', $event->MaSuKien))
@@ -324,6 +384,8 @@ class ExampleTest extends TestCase
 
     public function test_the_event_form_posts_to_the_web_route(): void
     {
+        $this->travelTo(Carbon::parse('2026-11-05 12:00:00'));
+
         $this->get(route('sukien.create'))
             ->assertOk()
             ->assertSee('action="'.route('sukien.store').'"', false);
@@ -335,7 +397,6 @@ class ExampleTest extends TestCase
             'ThoiGianBatDau' => '06/11/26 09:00',
             'ThoiGianKetThuc' => '06/11/26 10:00',
             'SoLuongToiDa' => 50,
-            'TrangThai' => 'DANG_MO_DANG_KY',
             'URLAnhNen' => 'https://example.test/event.jpg',
             'MaCLB' => 1,
             'MaDanhMucSuKien' => 4,
@@ -350,11 +411,10 @@ class ExampleTest extends TestCase
         $this->post(route('sukien.store'), [
             'TenSuKien' => 'Sự kiện nội bộ thử nghiệm',
             'ThoiGianMoDangKy' => '2026-11-05 09:00:00',
-            'ThoiGianDongDangKy' => '2026-11-05 18:00:00',
+            'ThoiGianDongDangKy' => '2026-11-05 10:00:00',
             'ThoiGianBatDau' => '2026-11-06 09:00:00',
             'ThoiGianKetThuc' => '2026-11-06 10:00:00',
             'SoLuongToiDa' => 25,
-            'TrangThai' => 'DA_DUYET',
         ])->assertRedirect(route('sukien.index'));
 
         $this->assertDatabaseHas('su_kiens', [
@@ -369,7 +429,7 @@ class ExampleTest extends TestCase
             ->assertSee('Sự kiện thử nghiệm')
             ->assertDontSee('Sự kiện nội bộ thử nghiệm');
 
-        $this->get(route('sukien.index', ['trang_thai' => 'DA_DUYET']))
+        $this->get(route('sukien.index', ['trang_thai' => 'DA_DONG_DANG_KY']))
             ->assertOk()
             ->assertSee('Sự kiện nội bộ thử nghiệm')
             ->assertDontSee('Sự kiện thử nghiệm');
@@ -385,7 +445,6 @@ class ExampleTest extends TestCase
                 'ThoiGianBatDau' => '2026-11-06 09:00:00',
                 'ThoiGianKetThuc' => '2026-11-06 10:00:00',
                 'SoLuongToiDa' => 50,
-                'TrangThai' => 'DANG_MO_DANG_KY',
             ]);
 
             DB::table('su_kiens')->where('MaSuKien', $event->MaSuKien)->update([
@@ -415,7 +474,6 @@ class ExampleTest extends TestCase
             'ThoiGianBatDau' => '2026-11-06 09:00:00',
             'ThoiGianKetThuc' => '2026-11-06 10:00:00',
             'SoLuongToiDa' => 20,
-            'TrangThai' => 'SAP_DIEN_RA',
         ]));
 
         $ids = $events->pluck('MaSuKien')->all();

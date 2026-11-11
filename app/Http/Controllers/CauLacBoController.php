@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\CauLacBoRequest;
+use App\Models\NguoiDung;
 use App\Services\CauLacBoService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,11 +15,36 @@ class CauLacBoController extends Controller
 
     public function index(Request $request): View
     {
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+
+        if ($request->query('tab') === 'joined') {
+            return view('caulacbo.index', [
+                'tab' => 'joined',
+                ...$this->cauLacBoService->getJoinedClubsData($request->query('q'), $user),
+            ]);
+        }
+
         return view('caulacbo.index', $this->cauLacBoService->getManagementData(
             $request->query('q'),
             $request->query('filter'),
             $request->query('category'),
-        ));
+        ) + [
+            'tab' => 'managed',
+            'joinedClubCount' => $this->cauLacBoService->getJoinedClubCount($user),
+        ]);
+    }
+
+    public function members(Request $request, string $caulacbo): View
+    {
+        return view('caulacbo.members', [
+            ...$this->cauLacBoService->getClubMembersData(
+                $caulacbo,
+                $request->query('q'),
+                $request->query('role'),
+                $request->query('status'),
+            ),
+            'managementNavigation' => $this->cauLacBoService->getManagementNavigationData((int) $caulacbo),
+        ]);
     }
 
     public function store(CauLacBoRequest $request): RedirectResponse

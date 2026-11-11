@@ -43,6 +43,39 @@ document.querySelectorAll('.notice-close').forEach((button) => {
     button.addEventListener('click', () => button.closest('.notice')?.remove());
 });
 
+document.querySelectorAll('[data-profile-menu]').forEach((menu) => {
+    const trigger = menu.querySelector('[data-profile-menu-trigger]');
+    const panel = menu.querySelector('[data-profile-menu-panel]');
+
+    if (!trigger || !panel) {
+        return;
+    }
+
+    const closeMenu = () => {
+        panel.hidden = true;
+        trigger.setAttribute('aria-expanded', 'false');
+    };
+
+    trigger.addEventListener('click', () => {
+        const isOpen = trigger.getAttribute('aria-expanded') === 'true';
+        panel.hidden = isOpen;
+        trigger.setAttribute('aria-expanded', String(!isOpen));
+    });
+
+    document.addEventListener('click', (event) => {
+        if (!menu.contains(event.target)) {
+            closeMenu();
+        }
+    });
+
+    menu.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            closeMenu();
+            trigger.focus();
+        }
+    });
+});
+
 document.querySelectorAll('.event-background-input').forEach((input) => {
     const preview = input.closest('.event-field')?.querySelector('[data-background-preview]');
     const fileName = input.closest('.event-field')?.querySelector('[data-upload-filename]');

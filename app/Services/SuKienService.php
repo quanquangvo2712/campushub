@@ -2,10 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\SuKienLoai;
+use App\Enums\SuKienTrangThai;
 use App\Models\SuKien;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -39,23 +43,20 @@ class SuKienService
             $scopeQuery->where('MaCLB', $clubId);
         }
 
-        $statuses = (clone $scopeQuery)
-            ->whereNotNull('TrangThai')
-            ->distinct()
-            ->orderBy('TrangThai')
-            ->pluck('TrangThai')
-            ->all();
-
-        if ($statusFilter !== null && ! in_array($statusFilter, $statuses, true)) {
-            $statusFilter = null;
-        }
+        $statuses = array_map(
+            static fn (SuKienTrangThai $status): string => $status->value,
+            SuKienTrangThai::cases(),
+        );
+        $selectedStatus = $statusFilter === null ? null : SuKienTrangThai::tryFrom($statusFilter);
+        $statusFilter = $selectedStatus?->value;
+        $now = now();
 
         $query = (clone $scopeQuery)->latest('created_at')->latest('MaSuKien');
 
         if ($starredOnly) {
             $query->where('DaDanhDau', true);
-        } elseif ($statusFilter !== null) {
-            $query->where('TrangThai', $statusFilter);
+        } elseif ($selectedStatus !== null) {
+            $this->applyStatusFilter($query, $selectedStatus, $now);
         }
 
         if ($search !== '') {
@@ -69,11 +70,13 @@ class SuKienService
             });
         }
 
-        $statusCounts = (clone $scopeQuery)
-            ->selectRaw('TrangThai, COUNT(*) AS aggregate')
-            ->groupBy('TrangThai')
-            ->pluck('aggregate', 'TrangThai')
-            ->all();
+        $statusCounts = [];
+
+        foreach (SuKienTrangThai::cases() as $status) {
+            $statusQuery = clone $scopeQuery;
+            $this->applyStatusFilter($statusQuery, $status, $now);
+            $statusCounts[$status->value] = $statusQuery->count();
+        }
 
         return [
             'suKiens' => $query->paginate(10)->withQueryString(),
@@ -87,6 +90,25 @@ class SuKienService
             ],
             'statuses' => $statuses,
         ];
+    }
+
+    private function applyStatusFilter(Builder $query, SuKienTrangThai $status, Carbon $now): void
+    {
+        match ($status) {
+            SuKienTrangThai::CHUA_MO_DANG_KY => $query->where('ThoiGianMoDangKy', '>', $now),
+            SuKienTrangThai::DANG_MO_DANG_KY => $query
+                ->where('ThoiGianMoDangKy', '<=', $now)
+                ->where('ThoiGianDongDangKy', '>', $now),
+            SuKienTrangThai::DA_DONG_DANG_KY => $query->where(function (Builder $query) use ($now): void {
+                $query->where(function (Builder $query) use ($now): void {
+                    $query->where('ThoiGianDongDangKy', '<=', $now)
+                        ->where('ThoiGianBatDau', '>', $now);
+                })->orWhere('ThoiGianKetThuc', '<=', $now);
+            }),
+            SuKienTrangThai::SAP_DIEN_RA => $query
+                ->where('ThoiGianBatDau', '<=', $now)
+                ->where('ThoiGianKetThuc', '>', $now),
+        };
     }
 
     /**
@@ -107,6 +129,13 @@ class SuKienService
 
     public function create(array $data): SuKien
     {
+        $loaiSuKien = $data['LoaiSuKien'] ?? SuKienLoai::NOI_BO->value;
+        $data['LoaiSuKien'] = $loaiSuKien;
+
+        if ($loaiSuKien === SuKienLoai::CONG_KHAI->value) {
+            $data['PhanLoaiNoiBo'] = null;
+        }
+
         $image = $data['URLAnhNen'] ?? null;
         $storedPath = $image instanceof UploadedFile ? $this->storeBackgroundImage($image) : null;
 
@@ -128,6 +157,12 @@ class SuKienService
     public function update(string $maSuKien, array $data): SuKien
     {
         $suKien = $this->getById($maSuKien);
+        $loaiSuKien = $data['LoaiSuKien'] ?? $suKien->LoaiSuKien?->value;
+
+        if ($loaiSuKien === SuKienLoai::CONG_KHAI->value) {
+            $data['PhanLoaiNoiBo'] = null;
+        }
+
         $image = $data['URLAnhNen'] ?? null;
         $oldImageUrl = $suKien->URLAnhNen;
         $storedPath = $image instanceof UploadedFile ? $this->storeBackgroundImage($image) : null;
@@ -185,6 +220,15 @@ class SuKienService
     public function delete(string $maSuKien): bool
     {
         return $this->getById($maSuKien)->delete();
+    }
+
+    public function deleteAndGetClubId(string $maSuKien): ?int
+    {
+        $suKien = $this->getById($maSuKien);
+        $maCLB = $suKien->MaCLB;
+        $suKien->delete();
+
+        return $maCLB;
     }
 
     /**

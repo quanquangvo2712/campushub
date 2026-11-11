@@ -18,7 +18,13 @@
     </label>
     <label class="event-field">
         <span>Trạng thái</span>
-        <input class="event-input" type="text" name="TrangThai" value="{{ old('TrangThai', $club?->TrangThai ?? 'DANG_HOAT_DONG') }}" maxlength="100" placeholder="VD: DANG_HOAT_DONG">
+        <select class="event-input" name="TrangThai">
+            @foreach (\App\Enums\CauLacBoTrangThai::cases() as $status)
+                <option value="{{ $status->value }}" @selected(old('TrangThai', $club?->TrangThai?->value ?? 'DANG_HOAT_DONG') === $status->value)>
+                    {{ str_replace('_', ' ', $status->value) }}
+                </option>
+            @endforeach
+        </select>
     </label>
     <label class="event-field">
         <span>Mã danh mục CLB</span>

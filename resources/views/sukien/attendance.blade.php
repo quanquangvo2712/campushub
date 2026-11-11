@@ -12,7 +12,7 @@
             </div>
             <div class="attendance-heading-actions">
                 <span class="attendance-status">
-                    <i></i>Trạng thái: {{ str_replace('_', ' ', $suKien->TrangThai) }}
+                    <i></i>Trạng thái: {{ str_replace('_', ' ', $suKien->TrangThai->value) }}
                 </span>
                 <button class="secondary-button" type="button" data-fullscreen-toggle>⛶ Trình chiếu toàn màn hình</button>
                 <a class="secondary-button" href="{{ route('sukien.show', $suKien->MaSuKien) }}">Chi tiết sự kiện</a>
@@ -26,7 +26,7 @@
                 <h2>{{ $suKien->TenSuKien }}</h2>
             </div>
             <div class="attendance-event-state">
-                <strong>{{ str_replace('_', ' ', $suKien->TrangThai) }}</strong>
+                <strong>{{ str_replace('_', ' ', $suKien->TrangThai->value) }}</strong>
                 <span>Sức chứa tối đa: {{ number_format($suKien->SoLuongToiDa) }}</span>
             </div>
         </article>
@@ -52,7 +52,7 @@
                 <dl>
                     <div><dt>Thời gian bắt đầu</dt><dd>{{ $suKien->ThoiGianBatDau?->format('d/m/Y H:i') ?: 'Chưa cập nhật' }}</dd></div>
                     <div><dt>Thời gian kết thúc</dt><dd>{{ $suKien->ThoiGianKetThuc?->format('d/m/Y H:i') ?: 'Chưa cập nhật' }}</dd></div>
-                    <div><dt>Trạng thái sự kiện</dt><dd>{{ str_replace('_', ' ', $suKien->TrangThai) }}</dd></div>
+                    <div><dt>Trạng thái sự kiện</dt><dd>{{ str_replace('_', ' ', $suKien->TrangThai->value) }}</dd></div>
                 </dl>
             </aside>
         </section>

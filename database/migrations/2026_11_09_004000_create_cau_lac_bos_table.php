@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\CauLacBoTrangThai;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -14,7 +15,12 @@ return new class extends Migration
             $table->text('MoTa')->nullable();
             $table->string('Email', 255)->nullable();
             $table->string('SDT', 30)->nullable();
-            $table->string('TrangThai', 100)->nullable();
+
+            $table->enum('TrangThai', array_map(
+                fn (CauLacBoTrangThai $trangThai) => $trangThai->value,
+                CauLacBoTrangThai::cases(),
+            ))->nullable();
+
             $table->string('URLLogo', 2048)->nullable();
             $table->string('URLAnhNen', 2048)->nullable();
             $table->dateTime('NgayTao')->useCurrent();

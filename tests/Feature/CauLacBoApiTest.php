@@ -13,7 +13,7 @@ class CauLacBoApiTest extends TestCase
 
     public function test_club_schema_contains_the_requested_fields(): void
     {
-        $this->assertSame('MaCLB', (new CauLacBo())->getKeyName());
+        $this->assertSame('MaCLB', (new CauLacBo)->getKeyName());
         $this->assertTrue(Schema::hasColumns('cau_lac_bos', [
             'MaCLB',
             'TenCLB',
@@ -44,6 +44,7 @@ class CauLacBoApiTest extends TestCase
         $createResponse->assertCreated()
             ->assertJsonPath('data.ten_clb', 'Câu lạc bộ Công nghệ')
             ->assertJsonPath('data.email', 'tech@example.test')
+            ->assertJsonPath('data.trang_thai', 'HOAT_DONG')
             ->assertJsonPath('data.ma_danh_muc_clb', 4);
 
         $maCLB = $createResponse->json('data.ma_clb');
@@ -78,8 +79,9 @@ class CauLacBoApiTest extends TestCase
             'Email' => 'not-an-email',
             'URLLogo' => 'not-a-url',
             'MaDanhMucCLB' => 0,
+            'TrangThai' => 'KHONG_HOP_LE',
         ])->assertUnprocessable()
-            ->assertJsonValidationErrors(['TenCLB', 'Email', 'URLLogo', 'MaDanhMucCLB']);
+            ->assertJsonValidationErrors(['TenCLB', 'Email', 'URLLogo', 'MaDanhMucCLB', 'TrangThai']);
 
         $this->getJson('/api/caulacbo/999')
             ->assertNotFound();

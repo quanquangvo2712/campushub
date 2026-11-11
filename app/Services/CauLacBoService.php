@@ -2,10 +2,16 @@
 
 namespace App\Services;
 
+use App\Enums\CauLacBoTrangThai;
+use App\Enums\ThanhVienTrangThai;
 use App\Models\CauLacBo;
+use App\Models\NguoiDung;
 use App\Models\SuKien;
+use App\Models\ThanhVienCLB;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -14,6 +20,259 @@ use Throwable;
 
 class CauLacBoService
 {
+    /**
+     * @return array{
+     *     joinedClubs: Collection<int, ThanhVienCLB>,
+     *     joinedClubCount: int,
+     *     managedClubCount: int,
+     *     officialCount: int,
+     *     collaboratorCount: int,
+     *     activeClubCount: int,
+     *     otherClubCount: int,
+     *     search: string
+     * }
+     */
+    public function getJoinedClubsData(?string $search, ?NguoiDung $user): array
+    {
+        $memberships = $user === null
+            ? collect()
+            : ThanhVienCLB::query()
+                ->with(['cauLacBo.suKiens'])
+                ->where('MaNguoiDung', $user->MaNguoiDung)
+                ->whereIn('TrangThai', [
+                    ThanhVienTrangThai::DANG_HOAT_DONG->value,
+                    ThanhVienTrangThai::TAM_NGHI->value,
+                ])
+                ->get()
+                ->filter(fn (ThanhVienCLB $membership): bool => $membership->cauLacBo !== null)
+                ->groupBy('MaCLB')
+                ->map(fn (Collection $clubMemberships): ThanhVienCLB => $clubMemberships->first(
+                    fn (ThanhVienCLB $membership): bool => $this->isManagementRole($membership->ChucVu),
+                ) ?? $clubMemberships->first())
+                ->values();
+
+        $managedClubCount = $memberships
+            ->filter(fn (ThanhVienCLB $membership): bool => $this->isManagementRole($membership->ChucVu))
+            ->count();
+        $allJoinedClubs = $memberships
+            ->reject(fn (ThanhVienCLB $membership): bool => $this->isManagementRole($membership->ChucVu))
+            ->values();
+        $activeClubCount = $allJoinedClubs
+            ->filter(fn (ThanhVienCLB $membership): bool => $membership->TrangThai === ThanhVienTrangThai::DANG_HOAT_DONG)
+            ->count();
+
+        foreach ($allJoinedClubs as $membership) {
+            $club = $membership->cauLacBo;
+            $clubEvents = $club->suKiens->sortByDesc('ThoiGianBatDau');
+            $club->setAttribute('events_count', $clubEvents->count());
+            $club->setAttribute('latest_event', $clubEvents->first());
+        }
+
+        $joinedClubCount = $allJoinedClubs->count();
+        $officialCount = $allJoinedClubs->filter(fn (ThanhVienCLB $membership): bool => ! $this->isCollaboratorRole($membership->ChucVu))->count();
+        $collaboratorCount = $allJoinedClubs->filter(fn (ThanhVienCLB $membership): bool => $this->isCollaboratorRole($membership->ChucVu))->count();
+        $otherClubCount = $memberships->reject(
+            fn (ThanhVienCLB $membership): bool => $this->isManagementRole($membership->ChucVu)
+                || $membership->TrangThai === ThanhVienTrangThai::DANG_HOAT_DONG,
+        )->count();
+        $joinedClubs = $allJoinedClubs;
+        $search = trim($search ?? '');
+
+        $search = trim($search ?? '');
+
+        if ($search !== '') {
+            $normalizedSearch = Str::lower($search);
+            $joinedClubs = $joinedClubs->filter(
+                fn (ThanhVienCLB $membership): bool => str_contains(Str::lower($membership->cauLacBo->TenCLB), $normalizedSearch)
+                    || str_contains((string) $membership->MaCLB, $search)
+                    || str_contains(Str::lower($membership->ChucVu), $normalizedSearch),
+            )->values();
+        }
+
+        return [
+            'joinedClubs' => $joinedClubs,
+            'joinedClubCount' => $joinedClubCount,
+            'managedClubCount' => $managedClubCount,
+            'officialCount' => $officialCount,
+            'collaboratorCount' => $collaboratorCount,
+            'activeClubCount' => $activeClubCount,
+            'otherClubCount' => $otherClubCount,
+            'search' => $search,
+        ];
+    }
+
+    public function getJoinedClubCount(?NguoiDung $user): int
+    {
+        if ($user === null) {
+            return 0;
+        }
+
+        return ThanhVienCLB::query()
+            ->where('MaNguoiDung', $user->MaNguoiDung)
+            ->whereHas('cauLacBo')
+            ->whereIn('TrangThai', [
+                ThanhVienTrangThai::DANG_HOAT_DONG->value,
+                ThanhVienTrangThai::TAM_NGHI->value,
+            ])
+            ->get(['MaCLB', 'ChucVu'])
+            ->groupBy('MaCLB')
+            ->reject(fn (Collection $clubMemberships): bool => $clubMemberships->contains(
+                fn (ThanhVienCLB $membership): bool => $this->isManagementRole($membership->ChucVu),
+            ))
+            ->count();
+    }
+
+    /**
+     * @return array{
+     *     club: CauLacBo,
+     *     members: LengthAwarePaginator<int, ThanhVienCLB>,
+     *     totalMembers: int,
+     *     activeMembers: int,
+     *     pausedMembers: int,
+     *     pendingMembers: int,
+     *     roles: array<string, int>,
+     *     search: string,
+     *     roleFilter: string,
+     *     statusFilter: string
+     * }
+     */
+    public function getClubMembersData(string $clubId, ?string $search, ?string $role, ?string $status): array
+    {
+        $club = CauLacBo::query()->findOrFail($clubId);
+        $baseQuery = ThanhVienCLB::query()
+            ->where('MaCLB', $club->MaCLB)
+            ->whereNotNull('MaNguoiDung')
+            ->whereHas('nguoiDung')
+            ->where('TrangThai', '!=', ThanhVienTrangThai::DA_ROI_CLB->value);
+
+        $totalMembers = (clone $baseQuery)->distinct()->count('MaNguoiDung');
+        $activeMembers = (clone $baseQuery)
+            ->where('TrangThai', ThanhVienTrangThai::DANG_HOAT_DONG->value)
+            ->distinct()
+            ->count('MaNguoiDung');
+        $pausedMembers = (clone $baseQuery)
+            ->where('TrangThai', ThanhVienTrangThai::TAM_NGHI->value)
+            ->distinct()
+            ->count('MaNguoiDung');
+        $pendingMembers = (clone $baseQuery)
+            ->where('TrangThai', ThanhVienTrangThai::CHO_PHE_DUYET->value)
+            ->distinct()
+            ->count('MaNguoiDung');
+        $roles = (clone $baseQuery)
+            ->selectRaw('ChucVu, COUNT(DISTINCT MaNguoiDung) AS members_count')
+            ->groupBy('ChucVu')
+            ->orderBy('ChucVu')
+            ->pluck('members_count', 'ChucVu')
+            ->map(static fn ($count): int => (int) $count)
+            ->all();
+
+        $search = trim($search ?? '');
+        $roleFilter = trim($role ?? '');
+        $validStatuses = array_map(
+            static fn (ThanhVienTrangThai $memberStatus): string => $memberStatus->value,
+            ThanhVienTrangThai::cases(),
+        );
+        $statusFilter = in_array($status, $validStatuses, true) ? $status : '';
+
+        $query = (clone $baseQuery)->with('nguoiDung');
+        if ($search !== '') {
+            $query->whereHas('nguoiDung', function ($userQuery) use ($search): void {
+                $userQuery->where('HoTen', 'like', "%{$search}%")
+                    ->orWhere('MSSV', 'like', "%{$search}%")
+                    ->orWhere('Email', 'like', "%{$search}%")
+                    ->orWhere('TenTaiKhoan', 'like', "%{$search}%");
+            });
+        }
+
+        if ($roleFilter !== '' && array_key_exists($roleFilter, $roles)) {
+            $query->where('ChucVu', $roleFilter);
+        } else {
+            $roleFilter = '';
+        }
+
+        if ($statusFilter !== '') {
+            $query->where('TrangThai', $statusFilter);
+        }
+
+        $members = $query
+            ->orderByRaw('CASE WHEN TrangThai = ? THEN 1 ELSE 0 END', [ThanhVienTrangThai::CHO_PHE_DUYET->value])
+            ->orderBy('MaThanhVien')
+            ->paginate(10)
+            ->withQueryString();
+
+        return [
+            'club' => $club,
+            'members' => $members,
+            'totalMembers' => $totalMembers,
+            'activeMembers' => $activeMembers,
+            'pausedMembers' => $pausedMembers,
+            'pendingMembers' => $pendingMembers,
+            'roles' => $roles,
+            'search' => $search,
+            'roleFilter' => $roleFilter,
+            'statusFilter' => $statusFilter,
+        ];
+    }
+
+    /**
+     * @return array{club: CauLacBo, memberCount: int, eventCount: int, recruitmentCount: int}|null
+     */
+    public function getManagementNavigationData(?int $clubId): ?array
+    {
+        if ($clubId === null) {
+            return null;
+        }
+
+        $club = CauLacBo::query()->find($clubId);
+        if ($club === null) {
+            return null;
+        }
+
+        return [
+            'club' => $club,
+            'memberCount' => $club->memberships()
+                ->whereNotNull('MaNguoiDung')
+                ->whereHas('nguoiDung')
+                ->where('TrangThai', '!=', ThanhVienTrangThai::DA_ROI_CLB->value)
+                ->distinct()
+                ->count('MaNguoiDung'),
+            'eventCount' => $club->suKiens()->count(),
+            'recruitmentCount' => $club->dotTuyenThanhViens()->count(),
+        ];
+    }
+
+    private function isManagementRole(?string $role): bool
+    {
+        if ($role === null || trim($role) === '') {
+            return false;
+        }
+
+        $normalizedRole = preg_replace('/[^A-Z0-9]+/', ' ', Str::upper(Str::ascii($role))) ?? '';
+
+        return Str::contains($normalizedRole, [
+            'CHU NHIEM',
+            'CHU TICH',
+            'TRUONG CLB',
+            'PHO CLB',
+            'TRUONG BAN',
+            'PHO BAN',
+            'DONG SANG LAP',
+            'QUAN LY',
+            'MANAGER',
+            'PRESIDENT',
+            'ADMIN',
+        ]);
+    }
+
+    private function isCollaboratorRole(?string $role): bool
+    {
+        if ($role === null) {
+            return false;
+        }
+
+        return Str::contains(Str::lower(Str::ascii($role)), ['cong tac vien', 'ctv']);
+    }
+
     /**
      * @return array{
      *     clubs: Collection<int, CauLacBo>,
@@ -98,7 +357,22 @@ class CauLacBoService
                 }
             }
 
-            return CauLacBo::create($data);
+            return DB::transaction(function () use ($data): CauLacBo {
+                $club = CauLacBo::create($data);
+                $user = Auth::guard('web')->user();
+
+                if ($user instanceof NguoiDung) {
+                    ThanhVienCLB::query()->create([
+                        'MaCLB' => $club->MaCLB,
+                        'MaNguoiDung' => $user->MaNguoiDung,
+                        'ChucVu' => 'CHU_NHIEM',
+                        'NgayThamGia' => now(),
+                        'TrangThai' => ThanhVienTrangThai::DANG_HOAT_DONG,
+                    ]);
+                }
+
+                return $club;
+            });
         } catch (Throwable $exception) {
             $this->deleteStoredImages($storedPaths);
 
@@ -146,11 +420,12 @@ class CauLacBoService
         });
     }
 
-    private function isActive(?string $status): bool
+    private function isActive(?CauLacBoTrangThai $status): bool
     {
-        $normalized = Str::lower(Str::ascii(str_replace('_', ' ', $status ?? '')));
-
-        return str_contains($normalized, 'active') || str_contains($normalized, 'hoat dong');
+        return in_array($status, [
+            CauLacBoTrangThai::DANG_HOAT_DONG,
+            CauLacBoTrangThai::HOAT_DONG,
+        ], true);
     }
 
     /**

@@ -33,9 +33,29 @@
         <div class="language-control" aria-label="Ngôn ngữ">
             <span class="is-selected">VI</span><span>EN</span>
         </div>
-        <span class="profile-chip">
-            <span class="profile-copy"><strong>Minh</strong><small>Admin CLB</small></span>
-            <span class="profile-avatar" aria-hidden="true">♟</span>
-        </span>
+        @auth
+            <div class="profile-menu" data-profile-menu>
+                <button class="profile-menu-trigger" type="button" aria-expanded="false" aria-haspopup="menu" aria-label="Mở menu tài khoản" data-profile-menu-trigger>
+                    <span class="profile-copy"><strong>{{ auth()->user()->HoTen }}</strong><small>{{ auth()->user()->TenTaiKhoan }}</small></span>
+                    <span class="profile-avatar" aria-hidden="true">
+                        @if (auth()->user()->URLAnhDaiDien)
+                            <img src="{{ auth()->user()->URLAnhDaiDien }}" alt="">
+                        @else
+                            {{ mb_strtoupper(mb_substr(auth()->user()->HoTen, 0, 1)) }}
+                        @endif
+                    </span>
+                </button>
+                <div class="profile-menu-panel" role="menu" aria-label="Menu tài khoản" data-profile-menu-panel hidden>
+                    <a role="menuitem" href="{{ route('settings') }}"><span aria-hidden="true">⚙</span> Cài đặt</a>
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button role="menuitem" type="submit"><span aria-hidden="true">↪</span> Đăng xuất</button>
+                    </form>
+                </div>
+            </div>
+        @else
+            <a class="auth-header-link" href="{{ route('login') }}">Đăng nhập</a>
+            <a class="auth-header-link auth-header-link-primary" href="{{ route('register') }}">Đăng ký</a>
+        @endauth
     </div>
 </header>
