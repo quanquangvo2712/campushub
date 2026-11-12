@@ -80,4 +80,9 @@ class SuKien extends Model
             return SuKienTrangThai::DA_DONG_DANG_KY;
         })->withoutObjectCaching();
     }
+
+    public function cauLacBo(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(CauLacBo::class, 'MaCLB', 'MaCLB');
+    }
 }

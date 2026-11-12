@@ -35,7 +35,7 @@
             @foreach (\App\Enums\DonUngTrangThai::cases() as $applicationStatus)
                 <a class="{{ $statusFilter === $applicationStatus->value ? 'is-active' : '' }}"
                    href="{{ route('caulacbo.recruitments.applications', ['caulacbo' => $club->MaCLB, 'dotTuyen' => $campaign->MaDotTuyen, 'status' => $applicationStatus->value]) }}">
-                    {{ str_replace('_', ' ', $applicationStatus->value) }}
+                    {{ $applicationStatus->label() }}
                 </a>
             @endforeach
         </nav>
@@ -59,7 +59,7 @@
                     <span>{{ $applicant->MSSV ?: 'Chưa cập nhật MSSV' }} · {{ $applicant->Email }}</span>
                     <small>Ứng tuyển {{ $application->viTri->TenViTri }} · {{ $application->NgayNopDon?->format('d/m/Y H:i') }}</small>
                 </div>
-                <span class="recruitment-application-status status-{{ strtolower($application->TrangThai?->value ?? 'cho_xu_ly') }}">{{ str_replace('_', ' ', $application->TrangThai?->value ?? 'CHO_XY_LY') }}</span>
+                <span class="recruitment-application-status status-{{ strtolower($application->TrangThai?->value ?? 'cho_xu_ly') }}">{{ $application->TrangThai?->label() ?? 'Chờ xử lý' }}</span>
                 <a class="recruitment-action-detail" href="{{ route('caulacbo.recruitments.application', [$club->MaCLB, $application->MaDon]) }}">Xem hồ sơ</a>
             </article>
         @empty

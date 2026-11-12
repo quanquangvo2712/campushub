@@ -75,11 +75,11 @@
                 </a>
                 <a class="overview-link {{ ($statusFilter === 'open' || $statusFilter === 'DANG_TUYEN') ? 'is-active' : '' }}"
                    href="{{ route('caulacbo.recruitments.index', array_merge(['caulacbo' => $club->MaCLB, 'status' => 'open'], request()->only('q'))) }}">
-                    <span>▱</span><strong>DANG_TUYEN (Đang mở)</strong><b>{{ $openCampaignCount }}</b>
+                    <span>▱</span><strong>Đang mở tuyển</strong><b>{{ $openCampaignCount }}</b>
                 </a>
                 <a class="overview-link {{ ($statusFilter === 'upcoming' || $statusFilter === 'CHUA_TUYEN') ? 'is-active' : '' }}"
                    href="{{ route('caulacbo.recruitments.index', array_merge(['caulacbo' => $club->MaCLB, 'status' => 'upcoming'], request()->only('q'))) }}">
-                    <span>▱</span><strong>CHUA_TUYEN (Chưa mở)</strong><b>{{ $upcomingCampaignCount }}</b>
+                    <span>▱</span><strong>Chưa mở tuyển</strong><b>{{ $upcomingCampaignCount }}</b>
                 </a>
             </nav>
 
@@ -103,8 +103,8 @@
                         <small>Tổng {{ $campaignCount }} đợt tuyển trong hệ thống tiếp nhận hồ sơ {{ $clbCode }}</small>
                     </div>
                     <div class="overview-legend">
-                        <span><i class="legend-internal"></i> DANG_TUYEN: {{ $openCampaignCount }}</span>
-                        <span><i class="legend-public"></i> CHUA_TUYEN: {{ $upcomingCampaignCount }}</span>
+                        <span><i class="legend-internal"></i> Đang mở tuyển: {{ $openCampaignCount }}</span>
+                        <span><i class="legend-public"></i> Chưa mở tuyển: {{ $upcomingCampaignCount }}</span>
                     </div>
                 </div>
                 <div class="overview-progress">
@@ -174,9 +174,21 @@
                             @endif
                         </div>
 
+                        @php
+                            $badgeLabel = 'Chưa mở tuyển';
+                            if ($campaign->LaBanNhap) {
+                                $badgeLabel = 'Bản nháp';
+                            } elseif ($statusEnum === 'DANG_TUYEN' || $statusEnum === \App\Enums\DotTuyenTrangThai::DANG_TUYEN->value) {
+                                $badgeLabel = 'Đang mở tuyển';
+                            } elseif ($statusEnum === 'CHUA_TUYEN' || $statusEnum === \App\Enums\DotTuyenTrangThai::CHUA_TUYEN->value) {
+                                $badgeLabel = 'Chưa mở tuyển';
+                            } elseif ($statusEnum === 'DA_DONG') {
+                                $badgeLabel = 'Đã đóng tuyển';
+                            }
+                        @endphp
                         <div class="recruitment-status-col">
                             <span class="checkin-badge {{ $isDangTuyen ? 'checkin-open' : '' }}" style="{{ $campaign->LaBanNhap ? 'background: #f1f5f9; color: #64748b;' : '' }}">
-                                <i></i>{{ $campaign->LaBanNhap ? 'BAN_NHAP' : $statusEnum }}
+                                <i></i>{{ $badgeLabel }}
                             </span>
                         </div>
 

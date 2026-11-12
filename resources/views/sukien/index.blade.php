@@ -6,7 +6,9 @@
     <div class="sync-status"><span></span> Đã đồng bộ dữ liệu thời gian thực <i>·</i> Cập nhật {{ now()->format('H:i') }}</div>
 
     @if ($managementNavigation)
-        @php($activeManagementTab = 'events')
+        @php
+            $activeManagementTab = 'events';
+        @endphp
         @include('caulacbo.management-tabs')
     @endif
 
@@ -53,8 +55,12 @@
                     <span class="overview-star">★</span><strong>Đã đánh dấu</strong><b>{{ $counts['starred'] }}</b>
                 </a>
                 @foreach($statuses as $status)
+                    @php
+                        $statusEnum = \App\Enums\SuKienTrangThai::tryFrom($status);
+                        $statusLabel = $statusEnum ? $statusEnum->label() : str_replace('_', ' ', $status);
+                    @endphp
                     <a class="overview-link {{ $filter === $status ? 'is-active' : '' }}" href="{{ route('sukien.index', array_merge(request()->only('ma_clb'), ['trang_thai' => $status])) }}">
-                        <span>▱</span><strong>{{ str_replace('_', ' ', $status) }}</strong><b>{{ $counts['statuses'][$status] ?? 0 }}</b>
+                        <span>▱</span><strong>{{ $statusLabel }}</strong><b>{{ $counts['statuses'][$status] ?? 0 }}</b>
                     </a>
                 @endforeach
             </nav>
@@ -69,7 +75,11 @@
                     </div>
                     <div class="overview-legend">
                         @foreach(array_slice($statuses, 0, 2) as $statusIndex => $status)
-                            <span><i class="{{ $statusIndex === 0 ? 'legend-internal' : 'legend-public' }}"></i> {{ str_replace('_', ' ', $status) }}: {{ $counts['statuses'][$status] ?? 0 }}</span>
+                            @php
+                                $legendEnum = \App\Enums\SuKienTrangThai::tryFrom($status);
+                                $legendLabel = $legendEnum ? $legendEnum->label() : str_replace('_', ' ', $status);
+                            @endphp
+                            <span><i class="{{ $statusIndex === 0 ? 'legend-internal' : 'legend-public' }}"></i> {{ $legendLabel }}: {{ $counts['statuses'][$status] ?? 0 }}</span>
                         @endforeach
                     </div>
                 </div>
@@ -78,7 +88,11 @@
 
             <div class="list-panel-header">
                 <div class="list-title">
-                    <h2>{{ $starredOnly ? 'Đã đánh dấu' : ($filter === null ? 'Danh sách sự kiện' : str_replace('_', ' ', $filter)) }}</h2>
+                    @php
+                        $filterEnum = $filter ? \App\Enums\SuKienTrangThai::tryFrom($filter) : null;
+                        $filterTitle = $filterEnum ? $filterEnum->label() : str_replace('_', ' ', $filter ?? '');
+                    @endphp
+                    <h2>{{ $starredOnly ? 'Đã đánh dấu' : ($filter === null ? 'Danh sách sự kiện' : $filterTitle) }}</h2>
                     <span>{{ $suKiens->total() }}</span>
                 </div>
                 <form class="search-form" method="GET" action="{{ route('sukien.index') }}">
@@ -143,7 +157,7 @@
                         </div>
 
                         <span class="checkin-badge checkin-open">
-                            <i></i>{{ str_replace('_', ' ', $item->TrangThai->value) }}
+                            <i></i>{{ $item->TrangThai instanceof \App\Enums\SuKienTrangThai ? $item->TrangThai->label() : (\App\Enums\SuKienTrangThai::tryFrom((string)$item->TrangThai)?->label() ?? str_replace('_', ' ', (string)$item->TrangThai)) }}
                         </span>
 
                         <div class="event-actions">

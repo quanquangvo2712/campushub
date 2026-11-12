@@ -18,6 +18,11 @@ Route::get('caulacbo/{caulacbo}/thanh-vien', [CauLacBoController::class, 'member
     ->whereNumber('caulacbo')
     ->name('caulacbo.members');
 
+Route::patch('caulacbo/{caulacbo}/thanh-vien/{thanhVien}', [CauLacBoController::class, 'updateMember'])
+    ->whereNumber('caulacbo')
+    ->whereNumber('thanhVien')
+    ->name('caulacbo.members.update');
+
 Route::middleware('auth')->group(function () {
     Route::get('caulacbo/{caulacbo}/dot-tuyen', [DotTuyenController::class, 'index'])
         ->whereNumber('caulacbo')

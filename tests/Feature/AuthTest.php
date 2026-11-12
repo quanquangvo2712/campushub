@@ -2,9 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Enums\DotTuyenTrangThai;
 use App\Enums\NguoiDungTrangThai;
 use App\Enums\NguoiDungVaiTro;
+use App\Models\CauLacBo;
+use App\Models\DotTuyenThanhVien;
 use App\Models\NguoiDung;
+use App\Models\SuKien;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -336,5 +340,65 @@ class AuthTest extends TestCase
             ->assertSessionHasErrors('new_password');
 
         $this->assertSame($originalHash, $user->fresh()->MatKhauHash);
+    }
+
+    public function test_auth_pages_display_real_events_or_recruitments_and_real_platform_stats(): void
+    {
+        $club = CauLacBo::query()->create([
+            'TenCLB' => 'CLB Trí tuệ nhân tạo',
+            'TrangThai' => 'DANG_HOAT_DONG',
+        ]);
+
+        $event = SuKien::query()->create([
+            'TenSuKien' => 'Workshop AI & Khởi nghiệp tương lai',
+            'DiaDiem' => 'Hội trường E12',
+            'SoLuongToiDa' => 100,
+            'ThoiGianMoDangKy' => now()->subDay(),
+            'ThoiGianDongDangKy' => now()->addDays(2),
+            'ThoiGianBatDau' => now()->addDay(),
+            'ThoiGianKetThuc' => now()->addDays(2),
+            'MaCLB' => $club->MaCLB,
+        ]);
+
+        // When event exists, login/register shows the real event, its image media, and real stats (1 CLB, 0 or X accounts, 1 event)
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('Workshop AI &amp; Khởi nghiệp tương lai', false)
+            ->assertSee('auth-feature-media', false)
+            ->assertSee('auth-feature-img', false)
+            ->assertDontSee('auth-feature-icon', false)
+            ->assertSee('Hội trường E12')
+            ->assertSee('Câu lạc bộ')
+            ->assertSee('Tài khoản')
+            ->assertSee('Sự kiện')
+            ->assertSee('1')
+            ->assertSee('+5 ĐRL');
+
+        $this->get(route('register'))
+            ->assertOk()
+            ->assertSee('auth-feature-media', false)
+            ->assertSee('auth-feature-img', false)
+            ->assertSee('Workshop AI &amp; Khởi nghiệp tương lai', false);
+
+        // Delete event, now there are no events -> create a recruitment campaign
+        $event->delete();
+
+        $recruitment = DotTuyenThanhVien::query()->create([
+            'TenDotTuyen' => 'Đợt tuyển thành viên Gen 6',
+            'TrangThai' => DotTuyenTrangThai::DANG_TUYEN,
+            'NgayBatDau' => now()->subDay(),
+            'NgayKetThuc' => now()->addMonth(),
+            'MaCLB' => $club->MaCLB,
+            'LaBanNhap' => false,
+        ]);
+
+        // When no event exists, it displays the active club recruitment
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('ĐANG MỞ ĐỢT TUYỂN THÀNH VIÊN')
+            ->assertSee('Đợt tuyển thành viên Gen 6')
+            ->assertSee('CLB Trí tuệ nhân tạo')
+            ->assertSee('0') // 0 events
+            ->assertSee('1'); // 1 club
     }
 }
