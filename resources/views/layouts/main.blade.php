@@ -10,6 +10,18 @@
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="{{ asset('css/app.css') }}" rel="stylesheet">
+    <script>
+        (function() {
+            var theme = localStorage.getItem('uniclub-theme');
+            if (theme === 'dark' || theme === 'light') {
+                document.documentElement.dataset.theme = theme;
+            }
+            var size = localStorage.getItem('uniclub-font-size');
+            if (size === 'small' || size === 'medium' || size === 'large') {
+                document.documentElement.dataset.fontSize = size;
+            }
+        })();
+    </script>
 </head>
 <body>
     @include('layouts.header')

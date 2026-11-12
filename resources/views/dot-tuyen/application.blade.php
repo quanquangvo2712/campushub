@@ -58,7 +58,7 @@
                 <div><dt>Vị trí</dt><dd>{{ $application->viTri->TenViTri }}</dd></div>
                 <div><dt>Đợt tuyển</dt><dd>{{ $application->viTri->dotTuyen->TenDotTuyen }}</dd></div>
                 <div><dt>Ngày nộp</dt><dd>{{ $application->NgayNopDon?->format('d/m/Y H:i') ?? 'Chưa cập nhật' }}</dd></div>
-                <div><dt>Trạng thái</dt><dd>{{ str_replace('_', ' ', $application->TrangThai?->value ?? 'CHO_XY_LY') }}</dd></div>
+                <div><dt>Trạng thái</dt><dd>{{ $application->TrangThai?->label() ?? 'Chờ xử lý' }}</dd></div>
             </dl>
             <div class="recruitment-motivation">
                 <strong>Lời giới thiệu / Lý do ứng tuyển</strong>

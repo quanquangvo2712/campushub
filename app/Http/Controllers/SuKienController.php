@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\BulkSuKienRequest;
 use App\Http\Requests\SuKienRequest;
+use App\Models\NguoiDung;
 use App\Services\CauLacBoService;
 use App\Services\SuKienService;
 use Illuminate\Http\Request;
@@ -24,15 +25,21 @@ class SuKienController extends Controller
      */
     public function index(Request $request)
     {
+        $clubId = $request->integer('ma_clb') ?: null;
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($clubId !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $clubId)) {
+            abort(403, 'Bạn không có quyền quản lý sự kiện của câu lạc bộ này.');
+        }
+
         return view('sukien.index', [
             ...$this->suKienService->getIndexData(
                 $request->query('trang_thai'),
                 $request->query('q'),
                 $request->boolean('marked'),
-                $request->integer('ma_clb') ?: null,
+                $clubId,
             ),
             'managementNavigation' => $this->cauLacBoService->getManagementNavigationData(
-                $request->integer('ma_clb') ?: null,
+                $clubId,
             ),
         ]);
     }
@@ -40,8 +47,14 @@ class SuKienController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create()
+    public function create(Request $request)
     {
+        $clubId = $request->integer('ma_clb') ?: null;
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($clubId !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $clubId)) {
+            abort(403, 'Bạn không có quyền tạo sự kiện cho câu lạc bộ này.');
+        }
+
         return view('sukien.create');
     }
 
@@ -52,10 +65,16 @@ class SuKienController extends Controller
         ]);
     }
 
-    public function attendance(string $id)
+    public function attendance(Request $request, string $id)
     {
+        $event = $this->suKienService->getById($id);
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
+            abort(403, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
+        }
+
         return view('sukien.attendance', [
-            'suKien' => $this->suKienService->getById($id),
+            'suKien' => $event,
         ]);
     }
 
@@ -64,6 +83,12 @@ class SuKienController extends Controller
      */
     public function store(SuKienRequest $request)
     {
+        $clubId = $request->integer('MaCLB') ?: null;
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($clubId !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $clubId)) {
+            abort(403, 'Bạn không có quyền tạo sự kiện cho câu lạc bộ này.');
+        }
+
         $event = $this->suKienService->create($request->validated());
 
         return redirect()->route('sukien.index', $event->MaCLB ? ['ma_clb' => $event->MaCLB] : [])
@@ -73,8 +98,14 @@ class SuKienController extends Controller
     /**
      * Show the form for editing the specified resource.
      */
-    public function edit(string $id)
+    public function edit(Request $request, string $id)
     {
+        $event = $this->suKienService->getById($id);
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
+            abort(403, 'Bạn không có quyền chỉnh sửa sự kiện của câu lạc bộ này.');
+        }
+
         return view('sukien.edit', $this->suKienService->getEditData($id));
     }
 
@@ -83,17 +114,34 @@ class SuKienController extends Controller
      */
     public function update(SuKienRequest $request, string $id)
     {
-        $event = $this->suKienService->update($id, $request->validated());
+        $event = $this->suKienService->getById($id);
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
+            abort(403, 'Bạn không có quyền cập nhật sự kiện của câu lạc bộ này.');
+        }
 
-        return redirect()->route('sukien.index', $event->MaCLB ? ['ma_clb' => $event->MaCLB] : [])
+        $newClubId = $request->integer('MaCLB') ?: null;
+        if ($newClubId !== null && $newClubId !== $event->MaCLB && $user !== null && ! $this->cauLacBoService->canManageClub($user, $newClubId)) {
+            abort(403, 'Bạn không có quyền chuyển sự kiện sang câu lạc bộ này.');
+        }
+
+        $updatedEvent = $this->suKienService->update($id, $request->validated());
+
+        return redirect()->route('sukien.index', $updatedEvent->MaCLB ? ['ma_clb' => $updatedEvent->MaCLB] : [])
             ->with('success', 'Đã cập nhật sự kiện thành công!');
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(string $id)
+    public function destroy(Request $request, string $id)
     {
+        $event = $this->suKienService->getById($id);
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
+            abort(403, 'Bạn không có quyền xóa sự kiện của câu lạc bộ này.');
+        }
+
         $clubId = $this->suKienService->deleteAndGetClubId($id);
 
         return redirect()->route('sukien.index', $clubId ? ['ma_clb' => $clubId] : [])

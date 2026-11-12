@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ThanhVienTrangThai;
 use App\Http\Requests\CauLacBoRequest;
 use App\Models\NguoiDung;
 use App\Services\CauLacBoService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class CauLacBoController extends Controller
@@ -28,6 +30,7 @@ class CauLacBoController extends Controller
             $request->query('q'),
             $request->query('filter'),
             $request->query('category'),
+            $user,
         ) + [
             'tab' => 'managed',
             'joinedClubCount' => $this->cauLacBoService->getJoinedClubCount($user),
@@ -36,6 +39,11 @@ class CauLacBoController extends Controller
 
     public function members(Request $request, string $caulacbo): View
     {
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($user !== null && ! $this->cauLacBoService->canManageClub($user, (int) $caulacbo)) {
+            abort(403, 'Bạn không có quyền quản lý câu lạc bộ này.');
+        }
+
         return view('caulacbo.members', [
             ...$this->cauLacBoService->getClubMembersData(
                 $caulacbo,
@@ -44,6 +52,8 @@ class CauLacBoController extends Controller
                 $request->query('status'),
             ),
             'managementNavigation' => $this->cauLacBoService->getManagementNavigationData((int) $caulacbo),
+            'canManage' => $user === null || $this->cauLacBoService->canManageClub($user, (int) $caulacbo),
+            'isOwner' => $user === null || $this->cauLacBoService->isClubOwner($user, (int) $caulacbo),
         ]);
     }
 
@@ -59,15 +69,49 @@ class CauLacBoController extends Controller
 
     public function update(CauLacBoRequest $request, string $caulacbo): RedirectResponse
     {
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($user !== null && ! $this->cauLacBoService->canManageClub($user, (int) $caulacbo)) {
+            abort(403, 'Bạn không có quyền quản lý câu lạc bộ này.');
+        }
+
         $this->cauLacBoService->update($caulacbo, $request->validated());
 
         return redirect()->route('caulacbo.index')->with('success', 'Đã cập nhật câu lạc bộ.');
     }
 
-    public function destroy(string $caulacbo): RedirectResponse
+    public function destroy(Request $request, string $caulacbo): RedirectResponse
     {
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($user !== null && ! $this->cauLacBoService->canManageClub($user, (int) $caulacbo)) {
+            abort(403, 'Bạn không có quyền quản lý câu lạc bộ này.');
+        }
+
         $this->cauLacBoService->delete($caulacbo);
 
         return redirect()->route('caulacbo.index')->with('success', 'Đã xóa câu lạc bộ.');
+    }
+
+    public function updateMember(Request $request, string $caulacbo, string $thanhVien): RedirectResponse
+    {
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($user !== null && ! $this->cauLacBoService->canManageClub($user, (int) $caulacbo)) {
+            abort(403, 'Bạn không có quyền quản lý câu lạc bộ này.');
+        }
+
+        $validated = $request->validate([
+            'ChucVu' => ['required', 'string', 'max:100'],
+            'TrangThai' => ['sometimes', 'nullable', 'string', Rule::enum(ThanhVienTrangThai::class)],
+        ]);
+
+        $this->cauLacBoService->updateMemberRole(
+            (int) $caulacbo,
+            (int) $thanhVien,
+            $validated['ChucVu'],
+            $validated['TrangThai'] ?? null,
+        );
+
+        return redirect()
+            ->route('caulacbo.members', $caulacbo)
+            ->with('success', 'Đã cập nhật vai trò và quyền hạn của thành viên.');
     }
 }

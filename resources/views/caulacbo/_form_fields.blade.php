@@ -21,7 +21,7 @@
         <select class="event-input" name="TrangThai">
             @foreach (\App\Enums\CauLacBoTrangThai::cases() as $status)
                 <option value="{{ $status->value }}" @selected(old('TrangThai', $club?->TrangThai?->value ?? 'DANG_HOAT_DONG') === $status->value)>
-                    {{ str_replace('_', ' ', $status->value) }}
+                    {{ $status->label() }}
                 </option>
             @endforeach
         </select>

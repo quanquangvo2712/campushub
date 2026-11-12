@@ -7,6 +7,19 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title') | UniClub</title>
     <link href="{{ asset('css/app.css') }}" rel="stylesheet">
+    <script>
+        (function() {
+            var theme = localStorage.getItem('uniclub-theme');
+            if (theme === 'dark' || theme === 'light') {
+                document.documentElement.dataset.theme = theme;
+            }
+            var size = localStorage.getItem('uniclub-font-size');
+            if (size === 'small' || size === 'medium' || size === 'large') {
+                document.documentElement.dataset.fontSize = size;
+            }
+        })();
+    </script>
+    <script src="{{ asset('js/app.js') }}" defer></script>
     <script src="{{ asset('js/auth.js') }}" defer></script>
 </head>
 <body class="auth-body">
@@ -31,15 +44,89 @@
                 <span class="auth-promo-tag"><i></i> NỀN TẢNG SỐ HÓA HOẠT ĐỘNG CLB</span>
                 <h1>Học tập &amp; Hoạt động cùng UniClub, bứt phá chặng đường.</h1>
                 <p>Nền tảng vận hành tập trung: quản lý sự kiện khoa học, điểm danh thông minh qua QR, tích lũy và ghi nhận Điểm Rèn Luyện (ĐRL) tự động.</p>
-                <div class="auth-feature">
-                    <span class="auth-feature-icon" aria-hidden="true">⌗</span>
-                    <div><small><i></i> ĐANG MỞ ĐIỂM DANH HÔM NAY</small><strong>Workshop: AI &amp; Khởi nghiệp 2025</strong><span>Hội trường E12, Trường Đại học Công nghệ thông tin</span></div>
-                    <b>+5 ĐRL<small>Cộng trực tiếp</small></b>
-                </div>
+
+                @php
+                    $displayEvent = $featuredEvent ?? (
+                        \App\Models\SuKien::query()->with('cauLacBo')->where('ThoiGianBatDau', '<=', now())->where('ThoiGianKetThuc', '>=', now())->first()
+                        ?? \App\Models\SuKien::query()->with('cauLacBo')->where('ThoiGianBatDau', '>', now())->orderBy('ThoiGianBatDau')->first()
+                        ?? \App\Models\SuKien::query()->with('cauLacBo')->latest('ThoiGianBatDau')->first()
+                    );
+
+                    $displayRecruitment = $featuredRecruitment ?? ($displayEvent ? null : (
+                        \App\Models\DotTuyenThanhVien::query()->with('cauLacBo')->where('TrangThai', \App\Enums\DotTuyenTrangThai::DANG_TUYEN)->latest('NgayBatDau')->first()
+                        ?? \App\Models\DotTuyenThanhVien::query()->with('cauLacBo')->where('LaBanNhap', false)->latest('NgayBatDau')->first()
+                    ));
+
+                    $stats = $platformStats ?? [
+                        'clubs' => \App\Models\CauLacBo::count(),
+                        'users' => \App\Models\NguoiDung::count(),
+                        'events' => \App\Models\SuKien::count(),
+                    ];
+                @endphp
+
+                @if ($displayEvent)
+                    @php
+                        $now = now();
+                        $isOngoing = $displayEvent->ThoiGianBatDau && $displayEvent->ThoiGianKetThuc && $now->between($displayEvent->ThoiGianBatDau, $displayEvent->ThoiGianKetThuc);
+                        $statusLabel = $isOngoing ? 'ĐANG MỞ ĐIỂM DANH HÔM NAY' : ($displayEvent->ThoiGianBatDau && $displayEvent->ThoiGianBatDau->gt($now) ? 'SẮP DIỄN RA' : 'SỰ KIỆN NỔI BẬT');
+                        $location = $displayEvent->DiaDiem ?: ($displayEvent->cauLacBo?->TenCLB ?? 'Hội trường trực tuyến');
+                        $eventImg = $displayEvent->URLAnhNen ?: ($displayEvent->cauLacBo?->URLLogo ?: asset('image/img.png'));
+                    @endphp
+                    <div class="auth-feature">
+                        <div class="auth-feature-media">
+                            <img src="{{ $eventImg }}" alt="{{ $displayEvent->TenSuKien }}" class="auth-feature-img" onerror="this.onerror=null;this.src='{{ asset('image/img.png') }}';">
+                        </div>
+                        <div>
+                            <small><i></i> {{ $statusLabel }}</small>
+                            <strong>{{ $displayEvent->TenSuKien }}</strong>
+                            <span>{{ $location }}</span>
+                        </div>
+                        <b>+5 ĐRL<small>Cộng trực tiếp</small></b>
+                    </div>
+                @elseif ($displayRecruitment)
+                    @php
+                        $clubName = $displayRecruitment->cauLacBo?->TenCLB ?? 'Tuyển thành viên CLB';
+                        $deadlineText = $displayRecruitment->NgayKetThuc ? 'Hạn nộp: '.$displayRecruitment->NgayKetThuc->format('d/m/Y') : 'Đang mở nhận hồ sơ';
+                        $recImg = $displayRecruitment->URLPoster ? asset($displayRecruitment->URLPoster) : ($displayRecruitment->cauLacBo?->URLAnhNen ?: ($displayRecruitment->cauLacBo?->URLLogo ?: asset('image/img.png')));
+                    @endphp
+                    <div class="auth-feature">
+                        <div class="auth-feature-media">
+                            <img src="{{ $recImg }}" alt="{{ $displayRecruitment->TenDotTuyen }}" class="auth-feature-img" onerror="this.onerror=null;this.src='{{ asset('image/img.png') }}';">
+                        </div>
+                        <div>
+                            <small><i></i> ĐANG MỞ ĐỢT TUYỂN THÀNH VIÊN</small>
+                            <strong>{{ $displayRecruitment->TenDotTuyen }}</strong>
+                            <span>{{ $clubName }} · {{ $deadlineText }}</span>
+                        </div>
+                        <b>Tuyển sinh<small>Ứng tuyển ngay</small></b>
+                    </div>
+                @else
+                    <div class="auth-feature">
+                        <div class="auth-feature-media">
+                            <img src="{{ asset('image/img.png') }}" alt="Sự kiện" class="auth-feature-img">
+                        </div>
+                        <div>
+                            <small><i></i> ĐANG MỞ ĐIỂM DANH HÔM NAY</small>
+                            <strong>Workshop: AI &amp; Khởi nghiệp 2025</strong>
+                            <span>Hội trường E12, Trường Đại học Công nghệ thông tin</span>
+                        </div>
+                        <b>+5 ĐRL<small>Cộng trực tiếp</small></b>
+                    </div>
+                @endif
+
                 <div class="auth-stats">
-                    <div><strong>12+</strong><span>Sự kiện nhiệm kỳ</span></div>
-                    <div><strong>450+</strong><span>Thành viên năng động</span></div>
-                    <div><strong>98%</strong><span>QR Check-in chuẩn</span></div>
+                    <div>
+                        <strong>{{ $stats['clubs'] }}</strong>
+                        <span>Câu lạc bộ</span>
+                    </div>
+                    <div>
+                        <strong class="stat-highlight">{{ $stats['users'] }}</strong>
+                        <span>Tài khoản</span>
+                    </div>
+                    <div>
+                        <strong>{{ $stats['events'] }}</strong>
+                        <span>Sự kiện</span>
+                    </div>
                 </div>
                 <div class="auth-trust"><span>♧ Tin cậy bởi 40+ CLB &amp; Liên chi Đoàn</span><span>▣ SSL 256-BIT ENCRYPTION</span></div>
             </aside>

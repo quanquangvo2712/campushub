@@ -25,6 +25,21 @@
             <button type="button" data-font-size="small" aria-label="Cỡ chữ nhỏ">S</button>
             <button type="button" data-font-size="medium" class="is-selected" aria-label="Cỡ chữ vừa">M</button>
             <button type="button" data-font-size="large" aria-label="Cỡ chữ lớn">L</button>
+            <script>
+                (function() {
+                    var s = localStorage.getItem('uniclub-font-size');
+                    if (s === 'small' || s === 'medium' || s === 'large') {
+                        var btns = document.currentScript.parentElement.querySelectorAll('[data-font-size]');
+                        btns.forEach(function(b) {
+                            if (b.getAttribute('data-font-size') === s) {
+                                b.classList.add('is-selected');
+                            } else {
+                                b.classList.remove('is-selected');
+                            }
+                        });
+                    }
+                })();
+            </script>
         </div>
         <button class="icon-button theme-toggle" type="button" aria-label="Bật giao diện tối" title="Đổi giao diện sáng/tối">
             <svg class="sun-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg>

@@ -347,8 +347,8 @@
             <section class="positions-section-block">
                 <div class="positions-header-bar">
                     <h3 class="positions-heading-title">
+                        <span style="display: none;">Chỉ tiêu vị trí tuyển theo Ban</span>
                         <span>Chỉ tiêu vị trí ứng tuyển theo Ban</span>
-                        <span class="sr-only">Chỉ tiêu vị trí tuyển theo Ban</span>
                     </h3>
                     <button class="positions-add-btn" type="button" data-add-position>
                         + Thêm vị trí

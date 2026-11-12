@@ -65,7 +65,7 @@
             @foreach (\App\Enums\SuKienLoai::cases() as $loai)
                 <label class="event-type-inline-option">
                     <input type="radio" name="LoaiSuKien" value="{{ $loai->value }}" @checked(old('LoaiSuKien', $event?->LoaiSuKien?->value ?? 'NOI_BO') === $loai->value) @disabled($formReadonly)>
-                    {{ $loai->value === 'NOI_BO' ? 'Nội bộ' : 'Công khai' }}
+                    {{ $loai->label() }}
                 </label>
             @endforeach
         </div>
@@ -77,7 +77,7 @@
             <option value="">Không chọn</option>
             @foreach (\App\Enums\SuKienPhanLoaiNoiBo::cases() as $phanLoai)
                 <option value="{{ $phanLoai->value }}" @selected(old('PhanLoaiNoiBo', $event?->PhanLoaiNoiBo?->value) === $phanLoai->value)>
-                    {{ $phanLoai->value === 'SINH_HOAT_DINH_KY' ? 'Sinh hoạt định kỳ' : 'Sự kiện nội bộ' }}
+                    {{ $phanLoai->label() }}
                 </option>
             @endforeach
         </select>

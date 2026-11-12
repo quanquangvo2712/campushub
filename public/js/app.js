@@ -8,19 +8,25 @@ if (storedTheme === 'dark' || storedTheme === 'light') {
     document.documentElement.dataset.theme = storedTheme;
 }
 
-if (['small', 'medium', 'large'].includes(storedFontSize)) {
-    document.documentElement.dataset.fontSize = storedFontSize;
-}
+const validFontSizes = ['small', 'medium', 'large'];
+const activeFontSize = validFontSizes.includes(storedFontSize) ? storedFontSize : 'medium';
+document.documentElement.dataset.fontSize = activeFontSize;
+
+const applyFontSizeSelection = (size) => {
+    document.querySelectorAll('[data-font-size]').forEach((button) => {
+        button.classList.toggle('is-selected', button.dataset.fontSize === size);
+    });
+};
+
+applyFontSizeSelection(activeFontSize);
 
 document.querySelectorAll('[data-font-size]').forEach((button) => {
-    button.classList.toggle('is-selected', button.dataset.fontSize === (storedFontSize || 'medium'));
     button.addEventListener('click', () => {
         const fontSize = button.dataset.fontSize;
+        if (!validFontSizes.includes(fontSize)) return;
         document.documentElement.dataset.fontSize = fontSize;
         localStorage.setItem(fontSizeKey, fontSize);
-        document.querySelectorAll('[data-font-size]').forEach((control) => {
-            control.classList.toggle('is-selected', control === button);
-        });
+        applyFontSizeSelection(fontSize);
     });
 });
 

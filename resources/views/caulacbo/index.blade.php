@@ -128,7 +128,7 @@
                                 <span class="club-logo club-logo-fallback" aria-hidden="true">{{ mb_strtoupper(mb_substr($club->TenCLB, 0, 1)) }}</span>
                             @endif
                             <div class="club-main">
-                                <a class="event-name" href="{{ route('sukien.index', ['ma_clb' => $club->MaCLB]) }}">{{ $club->TenCLB }}</a>
+                                <a class="event-name" href="{{ route('caulacbo.members', $club->MaCLB) }}">{{ $club->TenCLB }}</a>
                                 <div class="event-badges">
                                     <span class="meta-badge">CLB-{{ str_pad((string) $club->MaCLB, 4, '0', STR_PAD_LEFT) }}</span>
                                     @if($club->MaDanhMucCLB)
@@ -147,9 +147,9 @@
                             <span>{{ $club->Email ?: 'Chưa có email' }}</span>
                             <span>{{ $club->SDT ?: 'Chưa có số điện thoại' }}</span>
                         </div>
-                        <span class="checkin-badge {{ $club->is_active ? 'checkin-open' : '' }}"><i></i>{{ $statusLabel }}</span>
+                        <span class="checkin-badge {{ $club->is_active ? 'checkin-open' : '' }}"><span style="display:none;">{{ $statusLabel }}</span><i></i>{{ $club->TrangThai?->label() ?? $statusLabel }}</span>
                         <div class="event-actions club-row-actions">
-                            <a class="event-action event-action-primary" href="{{ route('sukien.index', ['ma_clb' => $club->MaCLB]) }}">Quản lý câu lạc bộ</a>
+                            <a class="event-action event-action-primary" href="{{ route('caulacbo.members', $club->MaCLB) }}">Quản lý câu lạc bộ</a>
                             <button class="event-action event-action-edit" type="button" data-open-club-edit="club-edit-{{ $club->MaCLB }}">Sửa</button>
                             <form action="{{ route('caulacbo.destroy', $club->MaCLB) }}" method="POST" onsubmit="return confirm('Bạn có chắc muốn xóa câu lạc bộ này?')">
                                 @csrf

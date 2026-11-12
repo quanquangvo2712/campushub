@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\CauLacBoTrangThai;
+use App\Enums\NguoiDungVaiTro;
 use App\Enums\ThanhVienTrangThai;
 use App\Models\CauLacBo;
 use App\Models\NguoiDung;
@@ -241,7 +242,7 @@ class CauLacBoService
         ];
     }
 
-    private function isManagementRole(?string $role): bool
+    public function isManagementRole(?string $role): bool
     {
         if ($role === null || trim($role) === '') {
             return false;
@@ -264,6 +265,69 @@ class CauLacBoService
         ]);
     }
 
+    public function canManageClub(?NguoiDung $user, CauLacBo|int|string $club): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+
+        if ($user->VaiTro === NguoiDungVaiTro::ADMIN) {
+            return true;
+        }
+
+        $clubId = $club instanceof CauLacBo ? $club->MaCLB : (int) $club;
+
+        return ThanhVienCLB::query()
+            ->where('MaCLB', $clubId)
+            ->where('MaNguoiDung', $user->MaNguoiDung)
+            ->where('TrangThai', ThanhVienTrangThai::DANG_HOAT_DONG->value)
+            ->get(['ChucVu'])
+            ->contains(fn (ThanhVienCLB $membership): bool => $this->isManagementRole($membership->ChucVu));
+    }
+
+    public function isClubOwner(?NguoiDung $user, CauLacBo|int|string $club): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+
+        if ($user->VaiTro === NguoiDungVaiTro::ADMIN) {
+            return true;
+        }
+
+        $clubId = $club instanceof CauLacBo ? $club->MaCLB : (int) $club;
+
+        return ThanhVienCLB::query()
+            ->where('MaCLB', $clubId)
+            ->where('MaNguoiDung', $user->MaNguoiDung)
+            ->where('TrangThai', ThanhVienTrangThai::DANG_HOAT_DONG->value)
+            ->get(['ChucVu'])
+            ->contains(function (ThanhVienCLB $membership): bool {
+                $normalized = preg_replace('/[^A-Z0-9]+/', ' ', Str::upper(Str::ascii($membership->ChucVu ?? ''))) ?? '';
+
+                return Str::contains($normalized, ['CHU NHIEM', 'CHU TICH', 'TRUONG CLB', 'PRESIDENT', 'DONG SANG LAP'])
+                    && ! Str::contains($normalized, ['PHO CHU NHIEM', 'PHO CLB', 'PHO CHU TICH', 'PHO BAN']);
+            });
+    }
+
+    public function updateMemberRole(int $clubId, int $memberId, string $role, ?string $status = null): ThanhVienCLB
+    {
+        $membership = ThanhVienCLB::query()
+            ->where('MaCLB', $clubId)
+            ->where('MaThanhVien', $memberId)
+            ->firstOrFail();
+
+        $membership->ChucVu = trim($role);
+
+        if ($status !== null && ThanhVienTrangThai::tryFrom($status) !== null) {
+            $membership->TrangThai = ThanhVienTrangThai::from($status);
+        }
+
+        $membership->save();
+
+        return $membership;
+    }
+
     private function isCollaboratorRole(?string $role): bool
     {
         if ($role === null) {
@@ -283,9 +347,24 @@ class CauLacBoService
      *     stats: array{clubs: int, activeClubs: int, events: int}
      * }
      */
-    public function getManagementData(?string $search, ?string $filter, ?string $category): array
+    public function getManagementData(?string $search, ?string $filter, ?string $category, ?NguoiDung $user = null): array
     {
-        $allClubs = CauLacBo::query()->orderByDesc('NgayTao')->orderByDesc('MaCLB')->get();
+        $query = CauLacBo::query()->orderByDesc('NgayTao')->orderByDesc('MaCLB');
+
+        if ($user !== null && $user->VaiTro !== NguoiDungVaiTro::ADMIN) {
+            $managedClubIds = ThanhVienCLB::query()
+                ->where('MaNguoiDung', $user->MaNguoiDung)
+                ->where('TrangThai', ThanhVienTrangThai::DANG_HOAT_DONG->value)
+                ->get(['MaCLB', 'ChucVu'])
+                ->filter(fn (ThanhVienCLB $membership): bool => $this->isManagementRole($membership->ChucVu))
+                ->pluck('MaCLB')
+                ->unique()
+                ->all();
+
+            $query->whereIn('MaCLB', $managedClubIds);
+        }
+
+        $allClubs = $query->get();
         $clubIds = $allClubs->pluck('MaCLB');
         $eventsByClub = SuKien::query()
             ->whereIn('MaCLB', $clubIds)
@@ -329,7 +408,7 @@ class CauLacBoService
             'stats' => [
                 'clubs' => $allClubs->count(),
                 'activeClubs' => $allClubs->where('is_active', true)->count(),
-                'events' => SuKien::query()->whereNotNull('MaCLB')->count(),
+                'events' => SuKien::query()->whereIn('MaCLB', $clubIds)->count(),
             ],
         ];
     }

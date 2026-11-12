@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\DotTuyenTrangThai;
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\CauLacBo;
+use App\Models\DotTuyenThanhVien;
 use App\Models\NguoiDung;
+use App\Models\SuKien;
 use App\Services\AuthService;
 use App\Services\ProfileService;
 use Illuminate\Http\RedirectResponse;
@@ -19,7 +23,7 @@ class AuthPageController extends Controller
             return redirect()->route('home');
         }
 
-        return view('auth.login');
+        return view('auth.login', $this->getAuthPromoData());
     }
 
     public function register(): View|RedirectResponse
@@ -28,7 +32,7 @@ class AuthPageController extends Controller
             return redirect()->route('home');
         }
 
-        return view('auth.register');
+        return view('auth.register', $this->getAuthPromoData());
     }
 
     public function settings(): View|RedirectResponse
@@ -57,5 +61,61 @@ class AuthPageController extends Controller
         $request->session()->regenerateToken();
 
         return redirect()->route('home')->with('status', 'Bạn đã đăng xuất.');
+    }
+
+    /**
+     * @return array{featuredEvent: ?SuKien, featuredRecruitment: ?DotTuyenThanhVien, platformStats: array{clubs: int, users: int, events: int}}
+     */
+    public function getAuthPromoData(): array
+    {
+        $now = now();
+
+        // 1. Tìm sự kiện đang diễn ra hoặc sắp diễn ra
+        $activeEvent = SuKien::query()
+            ->with('cauLacBo')
+            ->where('ThoiGianBatDau', '<=', $now)
+            ->where('ThoiGianKetThuc', '>=', $now)
+            ->orderBy('ThoiGianKetThuc', 'asc')
+            ->first();
+
+        if (! $activeEvent) {
+            $activeEvent = SuKien::query()
+                ->with('cauLacBo')
+                ->where('ThoiGianBatDau', '>', $now)
+                ->orderBy('ThoiGianBatDau', 'asc')
+                ->first();
+        }
+
+        if (! $activeEvent) {
+            $activeEvent = SuKien::query()
+                ->with('cauLacBo')
+                ->latest('ThoiGianBatDau')
+                ->first();
+        }
+
+        // 2. Nếu không có sự kiện, tìm đợt tuyển thành viên đang mở tuyển (hoặc mới nhất)
+        $activeRecruitment = null;
+        if (! $activeEvent) {
+            $activeRecruitment = DotTuyenThanhVien::query()
+                ->with('cauLacBo')
+                ->where('TrangThai', DotTuyenTrangThai::DANG_TUYEN)
+                ->latest('NgayBatDau')
+                ->first()
+                ?? DotTuyenThanhVien::query()
+                    ->with('cauLacBo')
+                    ->where('LaBanNhap', false)
+                    ->latest('NgayBatDau')
+                    ->first();
+        }
+
+        return [
+            'featuredEvent' => $activeEvent,
+            'featuredRecruitment' => $activeRecruitment,
+            'platformStats' => [
+                'clubs' => CauLacBo::query()->count(),
+                'users' => NguoiDung::query()->count(),
+                'events' => SuKien::query()->count(),
+            ],
+        ];
     }
 }

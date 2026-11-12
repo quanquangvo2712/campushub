@@ -57,7 +57,7 @@ class CauLacBoManagementTest extends TestCase
             ->assertSee('Danh mục #3')
             ->assertSee('DANG HOAT DONG')
             ->assertSee('Hiển thị 1–1 trong 1 câu lạc bộ')
-            ->assertSee('href="'.route('sukien.index', ['ma_clb' => 1]).'"', false)
+            ->assertSee('href="'.route('caulacbo.members', 1).'"', false)
             ->assertSee('>Quản lý câu lạc bộ</a>', false)
             ->assertDontSee('＋ Sự kiện')
             ->assertDontSee('>Danh sách</a>', false);
@@ -372,7 +372,7 @@ class CauLacBoManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Workshop nghiên cứu')
             ->assertSee('1 TỔNG CỘNG')
-            ->assertSee(route('sukien.index', ['ma_clb' => $club->MaCLB]), false);
+            ->assertSee(route('caulacbo.members', $club->MaCLB), false);
 
         $this->get(route('sukien.index', ['ma_clb' => $club->MaCLB]))
             ->assertOk()
@@ -430,5 +430,214 @@ class CauLacBoManagementTest extends TestCase
         $this->delete(route('sukien.destroy', $event->MaSuKien))
             ->assertRedirect($listUrl);
         $this->assertDatabaseMissing('su_kiens', ['MaSuKien' => $event->MaSuKien]);
+    }
+
+    public function test_user_only_sees_and_manages_their_own_club_and_cannot_manage_other_users_clubs(): void
+    {
+        $userA = $this->createUser('user-a', 'usera@example.test', '24001010');
+        $userB = $this->createUser('user-b', 'userb@example.test', '24001020');
+
+        $clubA = CauLacBo::query()->create([
+            'TenCLB' => 'CLB của Người Dùng A',
+            'TrangThai' => 'DANG_HOAT_DONG',
+        ]);
+        ThanhVienCLB::query()->create([
+            'MaNguoiDung' => $userA->MaNguoiDung,
+            'MaCLB' => $clubA->MaCLB,
+            'ChucVu' => 'CHU_NHIEM',
+            'NgayThamGia' => now(),
+            'TrangThai' => ThanhVienTrangThai::DANG_HOAT_DONG,
+        ]);
+
+        $clubB = CauLacBo::query()->create([
+            'TenCLB' => 'CLB của Người Dùng B',
+            'TrangThai' => 'DANG_HOAT_DONG',
+        ]);
+        ThanhVienCLB::query()->create([
+            'MaNguoiDung' => $userB->MaNguoiDung,
+            'MaCLB' => $clubB->MaCLB,
+            'ChucVu' => 'CHU_NHIEM',
+            'NgayThamGia' => now(),
+            'TrangThai' => ThanhVienTrangThai::DANG_HOAT_DONG,
+        ]);
+
+        // User B visits /caulacbo: only sees CLB B, does NOT see CLB A
+        $this->actingAs($userB)
+            ->get(route('caulacbo.index'))
+            ->assertOk()
+            ->assertSee('CLB của Người Dùng B')
+            ->assertDontSee('CLB của Người Dùng A');
+
+        // User B cannot access Club A members
+        $this->actingAs($userB)
+            ->get(route('caulacbo.members', $clubA->MaCLB))
+            ->assertStatus(403);
+
+        // User B cannot update Club A
+        $this->actingAs($userB)
+            ->put(route('caulacbo.update', $clubA->MaCLB), [
+                'TenCLB' => 'CLB A bị User B sửa',
+                'TrangThai' => 'DANG_HOAT_DONG',
+            ])
+            ->assertStatus(403);
+
+        // User B cannot delete Club A
+        $this->actingAs($userB)
+            ->delete(route('caulacbo.destroy', $clubA->MaCLB))
+            ->assertStatus(403);
+
+        // User B cannot manage events of Club A
+        $this->actingAs($userB)
+            ->get(route('sukien.index', ['ma_clb' => $clubA->MaCLB]))
+            ->assertStatus(403);
+
+        $this->actingAs($userB)
+            ->post(route('sukien.store'), [
+                'TenSuKien' => 'Sự kiện trái phép',
+                'SoLuongToiDa' => 20,
+                'ThoiGianMoDangKy' => '2026-11-15 08:00:00',
+                'ThoiGianDongDangKy' => '2026-11-15 18:00:00',
+                'ThoiGianBatDau' => '2026-11-16 08:00:00',
+                'ThoiGianKetThuc' => '2026-11-16 12:00:00',
+                'MaCLB' => $clubA->MaCLB,
+            ])
+            ->assertStatus(403);
+    }
+
+    public function test_club_owner_can_grant_management_role_to_member_and_granted_member_can_manage_club(): void
+    {
+        $owner = $this->createUser('owner-a', 'owner@example.test', '24001030');
+        $member = $this->createUser('member-b', 'member@example.test', '24001040');
+
+        $club = CauLacBo::query()->create([
+            'TenCLB' => 'CLB Công Nghệ AI',
+            'TrangThai' => 'DANG_HOAT_DONG',
+        ]);
+        ThanhVienCLB::query()->create([
+            'MaNguoiDung' => $owner->MaNguoiDung,
+            'MaCLB' => $club->MaCLB,
+            'ChucVu' => 'Chủ nhiệm',
+            'NgayThamGia' => now(),
+            'TrangThai' => ThanhVienTrangThai::DANG_HOAT_DONG,
+        ]);
+        $memberRecord = ThanhVienCLB::query()->create([
+            'MaNguoiDung' => $member->MaNguoiDung,
+            'MaCLB' => $club->MaCLB,
+            'ChucVu' => 'Thành viên',
+            'NgayThamGia' => now(),
+            'TrangThai' => ThanhVienTrangThai::DANG_HOAT_DONG,
+        ]);
+
+        // Initially, member cannot manage the club
+        $this->actingAs($member)
+            ->get(route('caulacbo.index'))
+            ->assertOk()
+            ->assertDontSee('CLB Công Nghệ AI');
+
+        $this->actingAs($member)
+            ->get(route('caulacbo.members', $club->MaCLB))
+            ->assertStatus(403);
+
+        // Owner grants management permission to member (promoted to Phó chủ nhiệm)
+        $this->actingAs($owner)
+            ->patch(route('caulacbo.members.update', ['caulacbo' => $club->MaCLB, 'thanhVien' => $memberRecord->MaThanhVien]), [
+                'ChucVu' => 'Phó chủ nhiệm',
+                'TrangThai' => 'DANG_HOAT_DONG',
+            ])
+            ->assertRedirect(route('caulacbo.members', $club->MaCLB))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('thanh_vien_c_l_b_s', [
+            'MaThanhVien' => $memberRecord->MaThanhVien,
+            'ChucVu' => 'Phó chủ nhiệm',
+        ]);
+
+        // Now member CAN see and manage the club
+        $this->actingAs($member)
+            ->get(route('caulacbo.index'))
+            ->assertOk()
+            ->assertSee('CLB Công Nghệ AI');
+
+        $this->actingAs($member)
+            ->get(route('caulacbo.members', $club->MaCLB))
+            ->assertOk()
+            ->assertSee('Thành viên &amp; Điểm danh CLB', false)
+            ->assertSee('Phó chủ nhiệm')
+            ->assertSee('Quyền quản lý');
+
+        $this->actingAs($member)
+            ->get(route('sukien.index', ['ma_clb' => $club->MaCLB]))
+            ->assertOk();
+
+        $this->actingAs($member)
+            ->get(route('caulacbo.recruitments.index', $club->MaCLB))
+            ->assertOk();
+    }
+
+    public function test_club_management_ui_vietnamese_labels_navigation_and_clean_button_icons(): void
+    {
+        $user = $this->createUser('quantri', 'quantri@example.test', '20268888');
+
+        $club = CauLacBo::create([
+            'TenCLB' => 'CLB Robot & AI',
+            'TrangThai' => 'DANG_HOAT_DONG',
+        ]);
+
+        ThanhVienCLB::create([
+            'MaNguoiDung' => $user->MaNguoiDung,
+            'MaCLB' => $club->MaCLB,
+            'ChucVu' => 'CHU_NHIEM',
+            'NgayThamGia' => now(),
+            'TrangThai' => ThanhVienTrangThai::DANG_HOAT_DONG,
+        ]);
+
+        // 1. Club index links to caulacbo.members
+        $this->actingAs($user)
+            ->get(route('caulacbo.index'))
+            ->assertOk()
+            ->assertSee(route('caulacbo.members', $club->MaCLB), false)
+            ->assertSee('>Quản lý câu lạc bộ</a>', false);
+
+        // 2. Members page has standardized Vietnamese and clean button/badge without gear/shield icons
+        $this->actingAs($user)
+            ->get(route('caulacbo.members', $club->MaCLB))
+            ->assertOk()
+            ->assertSee('Chủ nhiệm')
+            ->assertSee('Đang hoạt động')
+            ->assertSee('Cấp quyền')
+            ->assertDontSee('⚙️ Cấp quyền')
+            ->assertSee('Quyền quản lý')
+            ->assertDontSee('🛡️ Quyền quản lý');
+
+        // 3. SuKien index has standardized Vietnamese statuses in sidebar
+        $this->actingAs($user)
+            ->get(route('sukien.index', ['ma_clb' => $club->MaCLB]))
+            ->assertOk()
+            ->assertSee('Chưa mở đăng ký')
+            ->assertSee('Đang mở đăng ký')
+            ->assertSee('Đã đóng đăng ký')
+            ->assertSee('Sắp diễn ra');
+
+        // 4. DotTuyen index has standardized Vietnamese statuses in sidebar
+        $this->actingAs($user)
+            ->get(route('caulacbo.recruitments.index', $club->MaCLB))
+            ->assertOk()
+            ->assertSee('Đang mở tuyển')
+            ->assertSee('Chưa mở tuyển');
+    }
+
+    public function test_all_enums_have_vietnamese_labels(): void
+    {
+        $this->assertSame('Đang hoạt động', \App\Enums\CauLacBoTrangThai::DANG_HOAT_DONG->label());
+        $this->assertSame('Chờ xử lý', \App\Enums\DonUngTrangThai::CHO_XY_LY->label());
+        $this->assertSame('Đang mở tuyển', \App\Enums\DotTuyenTrangThai::DANG_TUYEN->label());
+        $this->assertSame('Đang hoạt động', \App\Enums\NguoiDungTrangThai::HOAT_DONG->label());
+        $this->assertSame('Người dùng', \App\Enums\NguoiDungVaiTro::USER->label());
+        $this->assertSame('Quản trị viên', \App\Enums\NguoiDungVaiTro::ADMIN->label());
+        $this->assertSame('Nội bộ', \App\Enums\SuKienLoai::NOI_BO->label());
+        $this->assertSame('Sinh hoạt định kỳ', \App\Enums\SuKienPhanLoaiNoiBo::SINH_HOAT_DINH_KY->label());
+        $this->assertSame('Đang mở đăng ký', \App\Enums\SuKienTrangThai::DANG_MO_DANG_KY->label());
+        $this->assertSame('Đang hoạt động', \App\Enums\ThanhVienTrangThai::DANG_HOAT_DONG->label());
+        $this->assertSame('Đã điểm danh', \App\Enums\TrangThaiDangKy::DA_CHECK_IN->label());
     }
 }
