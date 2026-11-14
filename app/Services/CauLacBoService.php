@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Enums\CauLacBoTrangThai;
+use App\Enums\DonUngTrangThai;
 use App\Enums\NguoiDungVaiTro;
 use App\Enums\ThanhVienTrangThai;
 use App\Models\CauLacBo;
+use App\Models\DonUngTuyen;
 use App\Models\NguoiDung;
 use App\Models\SuKien;
 use App\Models\ThanhVienCLB;
@@ -137,9 +139,41 @@ class CauLacBoService
      *     statusFilter: string
      * }
      */
+    public function syncPendingMembersFromApprovedApplications(int $clubId): void
+    {
+        $approvedApplications = DonUngTuyen::query()
+            ->with(['viTri'])
+            ->where('TrangThai', DonUngTrangThai::DA_DUYET->value)
+            ->whereHas('viTri.dotTuyen', fn ($builder) => $builder->where('MaCLB', $clubId))
+            ->get();
+
+        foreach ($approvedApplications as $app) {
+            if (! $app->MaNguoiUngTuyen) {
+                continue;
+            }
+
+            $membership = ThanhVienCLB::query()
+                ->where('MaCLB', $clubId)
+                ->where('MaNguoiDung', $app->MaNguoiUngTuyen)
+                ->first();
+
+            if (! $membership) {
+                ThanhVienCLB::query()->create([
+                    'MaCLB' => $clubId,
+                    'MaNguoiDung' => $app->MaNguoiUngTuyen,
+                    'ChucVu' => $app->viTri?->TenViTri ?: 'Thành viên',
+                    'NgayThamGia' => $app->NgayCapNhat ?? $app->NgayNopDon ?? now(),
+                    'TrangThai' => ThanhVienTrangThai::CHO_PHE_DUYET,
+                ]);
+            }
+        }
+    }
+
     public function getClubMembersData(string $clubId, ?string $search, ?string $role, ?string $status): array
     {
         $club = CauLacBo::query()->findOrFail($clubId);
+        $this->syncPendingMembersFromApprovedApplications($club->MaCLB);
+
         $baseQuery = ThanhVienCLB::query()
             ->where('MaCLB', $club->MaCLB)
             ->whereNotNull('MaNguoiDung')
@@ -157,6 +191,10 @@ class CauLacBoService
             ->count('MaNguoiDung');
         $pendingMembers = (clone $baseQuery)
             ->where('TrangThai', ThanhVienTrangThai::CHO_PHE_DUYET->value)
+            ->distinct()
+            ->count('MaNguoiDung');
+        $pendingLeaveMembers = (clone $baseQuery)
+            ->where('TrangThai', ThanhVienTrangThai::CHO_DUYET_ROI->value)
             ->distinct()
             ->count('MaNguoiDung');
         $roles = (clone $baseQuery)
@@ -196,7 +234,10 @@ class CauLacBoService
         }
 
         $members = $query
-            ->orderByRaw('CASE WHEN TrangThai = ? THEN 1 ELSE 0 END', [ThanhVienTrangThai::CHO_PHE_DUYET->value])
+            ->orderByRaw('CASE WHEN TrangThai = ? THEN 0 WHEN TrangThai = ? THEN 1 ELSE 2 END', [
+                ThanhVienTrangThai::CHO_PHE_DUYET->value,
+                ThanhVienTrangThai::CHO_DUYET_ROI->value,
+            ])
             ->orderBy('MaThanhVien')
             ->paginate(10)
             ->withQueryString();
@@ -208,6 +249,7 @@ class CauLacBoService
             'activeMembers' => $activeMembers,
             'pausedMembers' => $pausedMembers,
             'pendingMembers' => $pendingMembers,
+            'pendingLeaveMembers' => $pendingLeaveMembers,
             'roles' => $roles,
             'search' => $search,
             'roleFilter' => $roleFilter,
@@ -321,8 +363,114 @@ class CauLacBoService
 
         if ($status !== null && ThanhVienTrangThai::tryFrom($status) !== null) {
             $membership->TrangThai = ThanhVienTrangThai::from($status);
+
+            if ($membership->TrangThai === ThanhVienTrangThai::DA_ROI_CLB && $membership->MaNguoiDung) {
+                DonUngTuyen::query()
+                    ->where('MaNguoiUngTuyen', $membership->MaNguoiDung)
+                    ->whereHas('viTri.dotTuyen', fn ($builder) => $builder->where('MaCLB', $clubId))
+                    ->where('TrangThai', DonUngTrangThai::DA_DUYET->value)
+                    ->update([
+                        'TrangThai' => DonUngTrangThai::TU_CHOI->value,
+                        'NgayCapNhat' => now(),
+                    ]);
+            }
         }
 
+        $membership->save();
+
+        return $membership;
+    }
+
+    public function destroyMember(int $clubId, int $memberId, NguoiDung $user): void
+    {
+        if (! $this->isClubOwner($user, $clubId)) {
+            abort(403, 'Chỉ có chủ nhiệm câu lạc bộ mới có quyền xóa thành viên.');
+        }
+
+        $membership = ThanhVienCLB::query()
+            ->where('MaCLB', $clubId)
+            ->where('MaThanhVien', $memberId)
+            ->firstOrFail();
+
+        if ($membership->MaNguoiDung === $user->MaNguoiDung) {
+            abort(400, 'Chủ nhiệm không thể tự xóa chính mình khỏi câu lạc bộ.');
+        }
+
+        if ($membership->MaNguoiDung) {
+            DonUngTuyen::query()
+                ->where('MaNguoiUngTuyen', $membership->MaNguoiDung)
+                ->whereHas('viTri.dotTuyen', fn ($builder) => $builder->where('MaCLB', $clubId))
+                ->where('TrangThai', DonUngTrangThai::DA_DUYET->value)
+                ->update([
+                    'TrangThai' => DonUngTrangThai::TU_CHOI->value,
+                    'NgayCapNhat' => now(),
+                ]);
+        }
+
+        $membership->delete();
+    }
+
+    public function requestLeaveClub(int $clubId, int $memberId, NguoiDung $user): ThanhVienCLB
+    {
+        $membership = ThanhVienCLB::query()
+            ->where('MaCLB', $clubId)
+            ->where('MaThanhVien', $memberId)
+            ->firstOrFail();
+
+        if ($membership->MaNguoiDung !== $user->MaNguoiDung) {
+            abort(403, 'Bạn chỉ có thể gửi yêu cầu rời cho tài khoản của chính mình.');
+        }
+
+        if ($this->isClubOwner($user, $clubId)) {
+            abort(400, 'Bạn là Chủ nhiệm câu lạc bộ. Để rời câu lạc bộ, vui lòng chuyển giao quyền Chủ nhiệm cho thành viên khác trước.');
+        }
+
+        $membership->TrangThai = ThanhVienTrangThai::CHO_DUYET_ROI;
+        $membership->save();
+
+        return $membership;
+    }
+
+    public function approveLeaveClub(int $clubId, int $memberId, NguoiDung $user): void
+    {
+        if (! $this->canManageClub($user, $clubId)) {
+            abort(403, 'Bạn không có quyền quản lý câu lạc bộ này.');
+        }
+
+        $membership = ThanhVienCLB::query()
+            ->where('MaCLB', $clubId)
+            ->where('MaThanhVien', $memberId)
+            ->firstOrFail();
+
+        if ($membership->MaNguoiDung) {
+            DonUngTuyen::query()
+                ->where('MaNguoiUngTuyen', $membership->MaNguoiDung)
+                ->whereHas('viTri.dotTuyen', fn ($builder) => $builder->where('MaCLB', $clubId))
+                ->where('TrangThai', DonUngTrangThai::DA_DUYET->value)
+                ->update([
+                    'TrangThai' => DonUngTrangThai::TU_CHOI->value,
+                    'NgayCapNhat' => now(),
+                ]);
+        }
+
+        $membership->delete();
+    }
+
+    public function rejectLeaveClub(int $clubId, int $memberId, NguoiDung $user): ThanhVienCLB
+    {
+        $membership = ThanhVienCLB::query()
+            ->where('MaCLB', $clubId)
+            ->where('MaThanhVien', $memberId)
+            ->firstOrFail();
+
+        $isSelf = $membership->MaNguoiDung === $user->MaNguoiDung;
+        $canManage = $this->canManageClub($user, $clubId);
+
+        if (! $isSelf && ! $canManage) {
+            abort(403, 'Bạn không có quyền hủy hoặc từ chối yêu cầu rời.');
+        }
+
+        $membership->TrangThai = ThanhVienTrangThai::DANG_HOAT_DONG;
         $membership->save();
 
         return $membership;
