@@ -6,6 +6,7 @@ use App\Http\Controllers\DotTuyenController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\SuKienController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\GoogleAuthController;
 
 Route::get('/', HomeController::class)->name('home');
 Route::get('/dang-nhap', [AuthPageController::class, 'login'])->name('login');
@@ -111,4 +112,11 @@ Route::middleware('auth')->group(function () {
     Route::get('sukien/{id}/diem-danh', [SuKienController::class, 'attendance'])->whereNumber('id')->name('sukien.attendance');
     Route::get('sukien/{id}', [SuKienController::class, 'show'])->whereNumber('id')->name('sukien.show');
     Route::resource('sukien', SuKienController::class)->except('show');
+});
+
+Route::middleware('guest')->group(function () {
+    Route::get('/auth/google', [GoogleAuthController::class, 'redirect'])->name('google.login');
+    Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('google.callback');
+    Route::get('/auth/google/hoan-tat', [GoogleAuthController::class, 'showComplete'])->name('google.complete');
+    Route::post('/auth/google/hoan-tat', [GoogleAuthController::class, 'complete'])->name('google.complete.submit');
 });
