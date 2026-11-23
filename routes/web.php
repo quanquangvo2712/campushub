@@ -7,6 +7,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\SuKienController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\GoogleAuthController;
+use App\Http\Controllers\VerifyOtpPageController;
 
 Route::get('/', HomeController::class)->name('home');
 Route::get('/dang-nhap', [AuthPageController::class, 'login'])->name('login');
@@ -120,3 +121,5 @@ Route::middleware('guest')->group(function () {
     Route::get('/auth/google/hoan-tat', [GoogleAuthController::class, 'showComplete'])->name('google.complete');
     Route::post('/auth/google/hoan-tat', [GoogleAuthController::class, 'complete'])->name('google.complete.submit');
 });
+
+Route::get('/xac-minh-email', [VerifyOtpPageController::class, 'show'])->name('verify-otp');

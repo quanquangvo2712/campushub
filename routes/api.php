@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('web')->prefix('auth')->name('api.auth.')->group(function () {
     Route::post('/register', [AuthApiController::class, 'register'])->name('register');
+    Route::post('/verify-registration', [AuthApiController::class, 'verifyRegistration'])->name('verify-registration');
+    Route::post('/resend-otp', [AuthApiController::class, 'resendOtp'])->name('resend-otp');
     Route::post('/login', [AuthApiController::class, 'login'])->name('login');
     Route::get('/me', [AuthApiController::class, 'me'])->name('me');
     Route::post('/logout', [AuthApiController::class, 'logout'])->name('logout');

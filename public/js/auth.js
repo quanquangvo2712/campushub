@@ -34,12 +34,19 @@ document.querySelectorAll('[data-auth-form]').forEach((form) => {
                 throw new Error(firstError ?? result.message ?? 'Không thể xử lý yêu cầu. Vui lòng thử lại.');
             }
 
+            // Đăng ký thường: chuyển sang trang nhập OTP
+            if (form.dataset.formType === 'register' && result.requires_verification) {
+                const verifyUrl = new URL('/xac-minh-email', window.location.origin);
+                verifyUrl.searchParams.set('email', result.email);
+                window.location.assign(verifyUrl);
+                return;
+            }
+
             if (form.dataset.formType === 'register') {
                 const loginUrl = new URL(result.redirect, window.location.origin);
                 loginUrl.searchParams.set('registered', '1');
                 loginUrl.searchParams.set('identifier', payload.TenTaiKhoan);
                 window.location.assign(loginUrl);
-
                 return;
             }
 
@@ -52,6 +59,123 @@ document.querySelectorAll('[data-auth-form]').forEach((form) => {
             submitLabel.textContent = originalLabel;
         }
     });
+});
+
+// OTP form
+document.querySelectorAll('[data-otp-form]').forEach((form) => {
+    const message = document.querySelector('[data-auth-message]');
+    const submitButton = form.querySelector('[type="submit"]');
+    const submitLabel = form.querySelector('[data-submit-label]');
+    const resendButton = document.querySelector('[data-resend-otp]');
+    const resendStatus = document.querySelector('[data-resend-status]');
+    const emailInput = form.querySelector('input[name="Email"]');
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const originalLabel = submitLabel.textContent;
+        const payload = Object.fromEntries(new FormData(form).entries());
+
+        message.hidden = true;
+        message.textContent = '';
+        submitButton.disabled = true;
+        submitLabel.textContent = 'Đang xác minh...';
+
+        try {
+            const response = await fetch(form.dataset.verifyEndpoint, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                body: JSON.stringify(payload),
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                const firstError = Object.values(result.errors ?? {})[0]?.[0];
+                throw new Error(firstError ?? result.message ?? 'Xác minh thất bại. Vui lòng thử lại.');
+            }
+
+            window.location.assign(result.redirect ?? '/dang-nhap?registered=1');
+        } catch (error) {
+            message.textContent = error.message;
+            message.hidden = false;
+            submitButton.disabled = false;
+            submitLabel.textContent = originalLabel;
+        }
+    });
+
+    if (resendButton) {
+        let cooldownTimer = null;
+
+        resendButton.addEventListener('click', async () => {
+            if (resendButton.disabled) return;
+
+            message.hidden = true;
+            message.textContent = '';
+            resendStatus.textContent = '';
+
+            const totalSeconds = parseInt(resendButton.dataset.cooldown ?? '60', 10);
+            let remaining = totalSeconds;
+
+            resendButton.disabled = true;
+            resendButton.textContent = `Gửi lại (${remaining}s)`;
+
+            cooldownTimer = setInterval(() => {
+                remaining -= 1;
+                if (remaining <= 0) {
+                    clearInterval(cooldownTimer);
+                    cooldownTimer = null;
+                    resendButton.disabled = false;
+                    resendButton.textContent = 'Gửi lại';
+                } else {
+                    resendButton.textContent = `Gửi lại (${remaining}s)`;
+                }
+            }, 1000);
+
+            try {
+                const response = await fetch(form.dataset.resendEndpoint, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                    body: JSON.stringify({ Email: emailInput.value }),
+                });
+                const result = await response.json();
+
+                if (!response.ok) {
+                    const firstError = Object.values(result.errors ?? {})[0]?.[0];
+                    throw new Error(firstError ?? result.message ?? 'Không thể gửi lại mã.');
+                }
+
+                resendStatus.textContent = result.message ?? 'Đã gửi lại mã xác minh.';
+            } catch (error) {
+                if (cooldownTimer) {
+                    clearInterval(cooldownTimer);
+                    cooldownTimer = null;
+                }
+
+                // KIỂM TRA NẾU PHIÊN HẾT HẠN -> XÓA DÒNG CHỮ CŨ, HIỆN LỖI MỚI
+                if (error.message.includes('hết hạn') || error.message.includes('đăng ký lại')) {
+                    const parent = resendButton.closest('.auth-switch');
+                    if (parent) {
+                        parent.innerHTML = `<span style="color: #ef4444; font-weight: 500;">${error.message}</span> <a href="/dang-ky" style="color: #2563eb; text-decoration: underline; white-space: nowrap;">Đăng ký lại</a>`;
+                    }
+                } else {
+                    // Lỗi thông thường (ví dụ chưa hết cooldown 60s)
+                    resendStatus.textContent = error.message;
+                    resendButton.disabled = false;
+                    resendButton.textContent = 'Gửi lại';
+                }
+            }
+        });
+    }
 });
 
 document.querySelectorAll('.auth-password-toggle').forEach((button) => {
