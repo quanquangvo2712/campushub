@@ -39,7 +39,7 @@ class AuthApiController extends Controller
     /**
      * Bước 2: Xác minh OTP và tạo tài khoản.
      */
-    public function verifyRegistration(
+    public function verifyRegistration( 
         VerifyRegistrationOtpRequest $request,
         RegistrationOtpService $otpService,
     ): JsonResponse {
@@ -51,20 +51,8 @@ class AuthApiController extends Controller
             ], 422);
         }
 
-        $user = NguoiDung::query()->create([
-            'TenTaiKhoan' => $payload['TenTaiKhoan'],
-            'MatKhauHash' => $payload['password'],
-            'MSSV'        => $payload['MSSV'],
-            'HoTen'       => $payload['HoTen'],
-            'SDT'         => $payload['SDT'] ?? null,
-            'Email'       => $payload['Email'],
-            'NgaySinh'    => $payload['NgaySinh'],
-            'Khoa'        => $payload['Khoa'] ?? null,
-            'Nganh'       => $payload['Nganh'] ?? null,
-            'KhoaHoc'     => $payload['KhoaHoc'] ?? null,
-            'VaiTro'      => NguoiDungVaiTro::USER,
-            'TrangThai'   => NguoiDungTrangThai::HOAT_DONG,
-        ]);
+        $user = $this->authService->registerFromVerifiedPayload($payload);
+
 
         return response()->json([
             'message' => 'Xác minh email thành công. Tài khoản đã được tạo, bạn có thể đăng nhập.',
