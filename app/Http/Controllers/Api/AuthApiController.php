@@ -57,7 +57,7 @@ class AuthApiController extends Controller
         return response()->json([
             'message' => 'Xác minh email thành công. Tài khoản đã được tạo, bạn có thể đăng nhập.',
             'user' => new NguoiDungResource($user),
-            'redirect' => route('login'),
+            'redirect' => route('login', ['registered' => 1]),
         ], 201);
     }
 

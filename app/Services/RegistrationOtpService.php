@@ -78,7 +78,7 @@ class RegistrationOtpService
         $cacheKey = self::CACHE_PREFIX . $email;
         $entry = Cache::get($cacheKey);
 
-        if (! $entry || ! (Hash::check($otp, $entry['otp_hash']) ||  (app()->isLocal() && $otp === '111'))) {
+        if (! $entry || ! (Hash::check($otp, $entry['otp_hash']) ||  (app()->isLocal() && $otp === '111111'))) {
             return null;
         }
 
