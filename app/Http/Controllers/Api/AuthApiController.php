@@ -39,20 +39,16 @@ class AuthApiController extends Controller
     /**
      * Bước 2: Xác minh OTP và tạo tài khoản.
      */
-    public function verifyRegistration( 
+    public function verifyRegistration(
         VerifyRegistrationOtpRequest $request,
         RegistrationOtpService $otpService,
     ): JsonResponse {
+        // Nếu OTP sai hoặc hết hạn, Service sẽ ném ValidationException (tự động trả về 422)
+        // Nếu đúng, nó trả về payload.
         $payload = $otpService->verify($request->validated('Email'), $request->validated('otp'));
 
-        if ($payload === null) {
-            return response()->json([
-                'message' => 'Mã xác minh không đúng hoặc đã hết hạn.',
-            ], 422);
-        }
-
+        // Tạo user qua service
         $user = $this->authService->registerFromVerifiedPayload($payload);
-
 
         return response()->json([
             'message' => 'Xác minh email thành công. Tài khoản đã được tạo, bạn có thể đăng nhập.',
