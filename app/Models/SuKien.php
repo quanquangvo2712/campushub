@@ -31,6 +31,8 @@ class SuKien extends Model
         'MaCLB',
         'MaDanhMucSuKien',
         'DaDanhDau',
+        'QRCheckInSecret',
+        'TrangThaiCheckIn',
     ];
 
     protected function casts(): array
@@ -44,6 +46,7 @@ class SuKien extends Model
             'ThoiGianBatDau' => 'datetime',
             'ThoiGianKetThuc' => 'datetime',
             'DaDanhDau' => 'boolean',
+            'TrangThaiCheckIn' => 'boolean',
             'LoaiSuKien' => SuKienLoai::class,
             'PhanLoaiNoiBo' => SuKienPhanLoaiNoiBo::class,
         ];
@@ -86,6 +89,11 @@ class SuKien extends Model
     public function cauLacBo(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(CauLacBo::class, 'MaCLB', 'MaCLB');
+    }
+
+    public function dangKies(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DangKy::class, 'MaSuKien', 'MaSuKien');
     }
 
     public function getURLAnhNenAttribute(?string $value): ?string

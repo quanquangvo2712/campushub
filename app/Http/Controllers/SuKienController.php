@@ -73,9 +73,101 @@ class SuKienController extends Controller
             abort(403, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
         }
 
-        return view('sukien.attendance', [
-            'suKien' => $event,
+        return view('sukien.attendance', $this->suKienService->getAttendanceData($id));
+    }
+
+    public function attendanceData(Request $request, string $id)
+    {
+        $event = $this->suKienService->getById($id);
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
+            abort(403, 'Bạn không có quyền xem dữ liệu điểm danh sự kiện của câu lạc bộ này.');
+        }
+
+        $data = $this->suKienService->getAttendanceData($id);
+
+        return response()->json([
+            'isOpen' => (bool) $data['suKien']->TrangThaiCheckIn,
+            'qrUrl' => $data['qrUrl'],
+            'stats' => $data['stats'],
+            'checkedInList' => $data['checkedInList']->map(fn ($dk) => [
+                'id' => $dk->MaDangKy,
+                'name' => $dk->nguoiDung?->HoTen ?? 'Không rõ',
+                'mssv' => $dk->nguoiDung?->MSSV ?? '—',
+                'email' => $dk->nguoiDung?->Email ?? '—',
+                'method' => $dk->PhuongThucCheckIn === 'MANUAL' ? 'Thủ công' : 'Tự quét QR',
+                'methodCode' => $dk->PhuongThucCheckIn ?? 'QR_SELF',
+                'checkedInAt' => $dk->ThoiGianCheckIn?->format('H:i:s d/m/Y') ?? '—',
+            ])->values(),
+            'pendingList' => $data['pendingList']->map(fn ($dk) => [
+                'id' => $dk->MaDangKy,
+                'name' => $dk->nguoiDung?->HoTen ?? 'Không rõ',
+                'mssv' => $dk->nguoiDung?->MSSV ?? '—',
+                'email' => $dk->nguoiDung?->Email ?? '—',
+                'manualUrl' => route('sukien.attendance.manual', [$data['suKien']->MaSuKien, $dk->MaDangKy]),
+            ])->values(),
         ]);
+    }
+
+    public function toggleCheckIn(Request $request, string $id)
+    {
+        $event = $this->suKienService->getById($id);
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
+            abort(403, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
+        }
+
+        $updated = $this->suKienService->toggleCheckIn($id);
+        $msg = $updated->TrangThaiCheckIn
+            ? 'Đã mở phiên điểm danh QR cho sự kiện.'
+            : 'Đã đóng phiên điểm danh QR cho sự kiện.';
+
+        return redirect()->route('sukien.attendance', $id)->with('success', $msg);
+    }
+
+    public function regenerateQr(Request $request, string $id)
+    {
+        $event = $this->suKienService->getById($id);
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
+            abort(403, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
+        }
+
+        $this->suKienService->regenerateQrToken($id);
+
+        return redirect()->route('sukien.attendance', $id)
+            ->with('success', 'Đã tạo mã QR mới cho sự kiện (mã cũ đã vô hiệu).');
+    }
+
+    public function manualCheckIn(Request $request, string $id, int $maDangKy)
+    {
+        $event = $this->suKienService->getById($id);
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
+        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
+            abort(403, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
+        }
+
+        $this->suKienService->manualCheckIn($id, $maDangKy);
+
+        return redirect()->route('sukien.attendance', $id)
+            ->with('success', 'Đã xác nhận điểm danh thủ công thành công.');
+    }
+
+    public function qrCheckIn(Request $request, string $id, string $token)
+    {
+        $user = $request->user();
+        if (! $user instanceof NguoiDung) {
+            abort(403, 'Vui lòng đăng nhập bằng tài khoản sinh viên để điểm danh.');
+        }
+
+        $result = $this->suKienService->processQrCheckIn($id, $token, $user);
+
+        return view('sukien.qr_result', $result);
+    }
+
+    public function qrScanner()
+    {
+        return view('sukien.qr_scanner');
     }
 
     /**

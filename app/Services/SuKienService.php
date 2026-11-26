@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Enums\SuKienLoai;
 use App\Enums\SuKienTrangThai;
+use App\Enums\TrangThaiDangKy;
+use App\Models\DangKy;
+use App\Models\NguoiDung;
 use App\Models\SuKien;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -12,6 +15,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Throwable;
 
 class SuKienService
@@ -267,5 +271,192 @@ class SuKienService
         return $marked
             ? 'Đã đánh dấu các sự kiện được chọn.'
             : 'Đã bỏ đánh dấu các sự kiện được chọn.';
+    }
+
+    /**
+     * Đảm bảo sự kiện luôn có mã token QR hợp lệ.
+     */
+    public function ensureQrSecret(SuKien $event): SuKien
+    {
+        if (empty($event->QRCheckInSecret)) {
+            $event->QRCheckInSecret = Str::random(32);
+            $event->save();
+        }
+
+        return $event;
+    }
+
+    /**
+     * Lấy toàn bộ dữ liệu thống kê, mã QR và danh sách điểm danh của sự kiện.
+     *
+     * @return array{
+     *     suKien: SuKien,
+     *     qrUrl: string,
+     *     stats: array{checkedIn: int, qrSelf: int, manual: int, totalRegistered: int},
+     *     checkedInList: Collection<int, DangKy>,
+     *     pendingList: Collection<int, DangKy>
+     * }
+     */
+    public function getAttendanceData(string $maSuKien): array
+    {
+        $event = $this->ensureQrSecret($this->getById($maSuKien));
+
+        $registrations = DangKy::with('nguoiDung')
+            ->where('MaSuKien', $event->MaSuKien)
+            ->where(function (Builder $query): void {
+                $query->whereNull('TrangThai')
+                    ->orWhere('TrangThai', '!=', TrangThaiDangKy::HUY_DANG_KY->value);
+            })
+            ->get();
+
+        $checkedInList = $registrations
+            ->filter(fn (DangKy $dk): bool => $dk->TrangThai === TrangThaiDangKy::DA_CHECK_IN)
+            ->sortByDesc('ThoiGianCheckIn')
+            ->values();
+
+        $pendingList = $registrations
+            ->filter(fn (DangKy $dk): bool => $dk->TrangThai !== TrangThaiDangKy::DA_CHECK_IN)
+            ->values();
+
+        $qrSelfCount = $checkedInList
+            ->filter(fn (DangKy $dk): bool => $dk->PhuongThucCheckIn === 'QR_SELF')
+            ->count();
+
+        $manualCount = $checkedInList
+            ->filter(fn (DangKy $dk): bool => $dk->PhuongThucCheckIn === 'MANUAL')
+            ->count();
+
+        return [
+            'suKien' => $event,
+            'qrUrl' => route('sukien.qr.checkin', [
+                'id' => $event->MaSuKien,
+                'token' => $event->QRCheckInSecret,
+            ]),
+            'stats' => [
+                'checkedIn' => $checkedInList->count(),
+                'qrSelf' => $qrSelfCount,
+                'manual' => $manualCount,
+                'totalRegistered' => $registrations->count(),
+            ],
+            'checkedInList' => $checkedInList,
+            'pendingList' => $pendingList,
+        ];
+    }
+
+    /**
+     * Bật hoặc tắt trạng thái mở điểm danh của sự kiện.
+     */
+    public function toggleCheckIn(string $maSuKien): SuKien
+    {
+        $event = $this->ensureQrSecret($this->getById($maSuKien));
+        $event->TrangThaiCheckIn = ! $event->TrangThaiCheckIn;
+        $event->save();
+
+        return $event;
+    }
+
+    /**
+     * Tạo mới token QR để vô hiệu hóa mã QR cũ.
+     */
+    public function regenerateQrToken(string $maSuKien): SuKien
+    {
+        $event = $this->getById($maSuKien);
+        $event->QRCheckInSecret = Str::random(32);
+        $event->save();
+
+        return $event;
+    }
+
+    /**
+     * Xử lý lượt tự quét QR điểm danh của người tham gia.
+     * Kiểm tra người dùng có trong danh sách đăng ký (dang_kies) của sự kiện hay không.
+     *
+     * @return array{
+     *     status: string,
+     *     message: string,
+     *     event: SuKien,
+     *     dangKy?: DangKy
+     * }
+     */
+    public function processQrCheckIn(string $maSuKien, string $token, NguoiDung $user): array
+    {
+        $event = $this->getById($maSuKien);
+
+        if (empty($event->QRCheckInSecret) || ! hash_equals((string) $event->QRCheckInSecret, $token)) {
+            return [
+                'status' => 'invalid_token',
+                'message' => 'Mã QR không hợp lệ hoặc đã được làm mới. Vui lòng quét lại mã QR hiện tại trên màn hình.',
+                'event' => $event,
+            ];
+        }
+
+        if (! $event->TrangThaiCheckIn) {
+            return [
+                'status' => 'session_closed',
+                'message' => 'Phiên điểm danh cho sự kiện này hiện đang đóng. Vui lòng liên hệ Ban tổ chức.',
+                'event' => $event,
+            ];
+        }
+
+        $dangKy = DangKy::where('MaSuKien', $event->MaSuKien)
+            ->where('MaNguoiDung', $user->MaNguoiDung)
+            ->where(function (Builder $query): void {
+                $query->whereNull('TrangThai')
+                    ->orWhere('TrangThai', '!=', TrangThaiDangKy::HUY_DANG_KY->value);
+            })
+            ->first();
+
+        if (! $dangKy) {
+            return [
+                'status' => 'not_registered',
+                'message' => 'Bạn chưa có tên trong danh sách đăng ký của sự kiện này, hệ thống đã bỏ qua lượt điểm danh.',
+                'event' => $event,
+            ];
+        }
+
+        if ($dangKy->TrangThai === TrangThaiDangKy::DA_CHECK_IN) {
+            $checkedAt = $dangKy->ThoiGianCheckIn?->format('H:i d/m/Y') ?? 'trước đó';
+
+            return [
+                'status' => 'already_checked_in',
+                'message' => "Bạn đã điểm danh sự kiện này vào lúc {$checkedAt}.",
+                'event' => $event,
+                'dangKy' => $dangKy,
+            ];
+        }
+
+        $dangKy->update([
+            'TrangThai' => TrangThaiDangKy::DA_CHECK_IN,
+            'ThoiGianCheckIn' => now(),
+            'MaQRToken' => $token,
+            'PhuongThucCheckIn' => 'QR_SELF',
+        ]);
+
+        return [
+            'status' => 'success',
+            'message' => "Điểm danh thành công! Chào mừng {$user->HoTen} đã có mặt tại sự kiện.",
+            'event' => $event,
+            'dangKy' => $dangKy->refresh(),
+        ];
+    }
+
+    /**
+     * Điểm danh thủ công dự phòng cho người đã đăng ký.
+     */
+    public function manualCheckIn(string $maSuKien, int $maDangKy): DangKy
+    {
+        $dangKy = DangKy::where('MaSuKien', (int) $maSuKien)
+            ->where('MaDangKy', $maDangKy)
+            ->firstOrFail();
+
+        if ($dangKy->TrangThai !== TrangThaiDangKy::DA_CHECK_IN) {
+            $dangKy->update([
+                'TrangThai' => TrangThaiDangKy::DA_CHECK_IN,
+                'ThoiGianCheckIn' => now(),
+                'PhuongThucCheckIn' => 'MANUAL',
+            ]);
+        }
+
+        return $dangKy->refresh();
     }
 }

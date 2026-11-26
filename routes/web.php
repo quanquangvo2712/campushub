@@ -110,6 +110,12 @@ Route::middleware('auth')->group(function () {
 
     Route::post('sukien/bulk', [SuKienController::class, 'bulk'])->name('sukien.bulk');
     Route::get('sukien/{id}/diem-danh', [SuKienController::class, 'attendance'])->whereNumber('id')->name('sukien.attendance');
+    Route::get('sukien/{id}/diem-danh/du-lieu', [SuKienController::class, 'attendanceData'])->whereNumber('id')->name('sukien.attendance.data');
+    Route::post('sukien/{id}/diem-danh/toggle', [SuKienController::class, 'toggleCheckIn'])->whereNumber('id')->name('sukien.attendance.toggle');
+    Route::post('sukien/{id}/diem-danh/tao-lai-qr', [SuKienController::class, 'regenerateQr'])->whereNumber('id')->name('sukien.attendance.regenerate');
+    Route::post('sukien/{id}/diem-danh/{maDangKy}/thu-cong', [SuKienController::class, 'manualCheckIn'])->whereNumber(['id', 'maDangKy'])->name('sukien.attendance.manual');
+    Route::get('diem-danh/qr/{id}/{token}', [SuKienController::class, 'qrCheckIn'])->whereNumber('id')->name('sukien.qr.checkin');
+    Route::get('tu-quet-qr', [SuKienController::class, 'qrScanner'])->name('qr.scanner');
     Route::get('sukien/{id}', [SuKienController::class, 'show'])->whereNumber('id')->name('sukien.show');
     Route::resource('sukien', SuKienController::class)->except('show');
 });
