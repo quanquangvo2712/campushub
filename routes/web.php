@@ -7,10 +7,13 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\SuKienController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\GoogleAuthController;
+use App\Http\Controllers\VerifyOtpPageController;
 
 Route::get('/', HomeController::class)->name('home');
 Route::get('/dang-nhap', [AuthPageController::class, 'login'])->name('login');
 Route::get('/dang-ky', [AuthPageController::class, 'register'])->name('register');
+Route::get('/quen-mat-khau', [AuthPageController::class, 'showForgotPassword'])->name('password.request');
+Route::get('/dat-lai-mat-khau', [AuthPageController::class, 'showResetPassword'])->name('password.reset');
 
 // Tuyến đường fallback phục vụ tệp storage khi symlink bị lỗi trên môi trường triển khai
 Route::get('/storage/{path}', function (string $path) {
@@ -126,3 +129,5 @@ Route::middleware('guest')->group(function () {
     Route::get('/auth/google/hoan-tat', [GoogleAuthController::class, 'showComplete'])->name('google.complete');
     Route::post('/auth/google/hoan-tat', [GoogleAuthController::class, 'complete'])->name('google.complete.submit');
 });
+
+Route::get('/xac-minh-email', [VerifyOtpPageController::class, 'show'])->name('verify-otp');
