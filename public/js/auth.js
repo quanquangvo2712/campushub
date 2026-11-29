@@ -50,6 +50,13 @@ document.querySelectorAll('[data-auth-form]').forEach((form) => {
                 return;
             }
 
+            if (form.dataset.formType === 'forgot-password') {
+                const resetUrl = new URL('/dat-lai-mat-khau', window.location.origin);
+                resetUrl.searchParams.set('email', payload.Email);
+                window.location.assign(resetUrl);
+                return;
+            }
+
             window.location.assign(result.redirect);
         } catch (error) {
             message.textContent = error.message;
@@ -176,6 +183,170 @@ document.querySelectorAll('[data-otp-form]').forEach((form) => {
             }
         });
     }
+});
+
+// ===== Reset password flow (2 bước) =====
+
+// Bước 1: xác minh OTP
+document.querySelectorAll('[data-verify-reset-otp-form]').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const message = document.querySelector('[data-auth-message]');
+        const submitButton = form.querySelector('[type="submit"]');
+        const submitLabel = form.querySelector('[data-submit-label]');
+        const originalLabel = submitLabel.textContent;
+        const payload = Object.fromEntries(new FormData(form).entries());
+
+        message.hidden = true;
+        message.textContent = '';
+        submitButton.disabled = true;
+        submitLabel.textContent = 'Đang xác minh...';
+
+        try {
+            const response = await fetch(form.dataset.endpoint, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                body: JSON.stringify(payload),
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                const firstError = Object.values(result.errors ?? {})[0]?.[0];
+                throw new Error(firstError ?? result.message ?? 'Xác minh thất bại.');
+            }
+
+            // Chuyển sang bước 2
+            const verifyStep = document.querySelector('[data-reset-step="verify"]');
+            const passwordStep = document.querySelector('[data-reset-step="password"]');
+            if (verifyStep) verifyStep.hidden = true;
+            if (passwordStep) {
+                passwordStep.hidden = false;
+                passwordStep.querySelector('input[name="password"]')?.focus();
+            }
+        } catch (error) {
+            message.textContent = error.message;
+            message.hidden = false;
+        } finally {
+            submitButton.disabled = false;
+            submitLabel.textContent = originalLabel;
+        }
+    });
+});
+
+// Bước 2: đổi mật khẩu
+document.querySelectorAll('[data-reset-password-form]').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const message = document.querySelector('[data-auth-message]');
+        const submitButton = form.querySelector('[type="submit"]');
+        const submitLabel = form.querySelector('[data-submit-label]');
+        const originalLabel = submitLabel.textContent;
+        const payload = Object.fromEntries(new FormData(form).entries());
+
+        message.hidden = true;
+        message.textContent = '';
+        submitButton.disabled = true;
+        submitLabel.textContent = 'Đang xử lý...';
+
+        try {
+            const response = await fetch(form.dataset.endpoint, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                body: JSON.stringify(payload),
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                const firstError = Object.values(result.errors ?? {})[0]?.[0];
+                throw new Error(firstError ?? result.message ?? 'Đặt lại mật khẩu thất bại.');
+            }
+
+            window.location.assign(result.redirect ?? '/dang-nhap?reset=1');
+        } catch (error) {
+            message.textContent = error.message;
+            message.hidden = false;
+            submitButton.disabled = false;
+            submitLabel.textContent = originalLabel;
+        }
+    });
+});
+
+// Nút "Gửi lại" OTP trong flow đặt lại mật khẩu
+document.querySelectorAll('[data-resend-reset-otp]').forEach((button) => {
+    let cooldownTimer = null;
+    const statusEl = button.parentElement.querySelector('[data-resend-status]');
+
+    button.addEventListener('click', async () => {
+        if (button.disabled) return;
+
+        const totalSeconds = parseInt(button.dataset.cooldown ?? '60', 10);
+        let remaining = totalSeconds;
+
+        button.disabled = true;
+        button.textContent = `Gửi lại (${remaining}s)`;
+        if (statusEl) statusEl.textContent = '';
+
+        cooldownTimer = setInterval(() => {
+            remaining -= 1;
+            if (remaining <= 0) {
+                clearInterval(cooldownTimer);
+                cooldownTimer = null;
+                button.disabled = false;
+                button.textContent = 'Gửi lại';
+            } else {
+                button.textContent = `Gửi lại (${remaining}s)`;
+            }
+        }, 1000);
+
+        try {
+            const response = await fetch(button.dataset.endpoint, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                body: JSON.stringify({ Email: button.dataset.email }),
+            });
+            const result = await response.json();
+
+            if (!response.ok) {
+                const firstError = Object.values(result.errors ?? {})[0]?.[0];
+                throw new Error(firstError ?? result.message ?? 'Không thể gửi lại mã.');
+            }
+
+            if (statusEl) statusEl.textContent = result.message ?? 'Đã gửi lại mã xác minh.';
+        } catch (error) {
+            if (cooldownTimer) {
+                clearInterval(cooldownTimer);
+                cooldownTimer = null;
+            }
+            button.disabled = false;
+            button.textContent = 'Gửi lại';
+
+            if (error.message.includes('hết hạn') || error.message.includes('bắt đầu lại')) {
+                const parent = button.closest('.auth-switch');
+                if (parent) {
+                    parent.innerHTML = `<span style="color:#ef4444;font-weight:500;">${error.message}</span> <a href="/quen-mat-khau" style="color:#2563eb;text-decoration:underline;white-space:nowrap;">Bắt đầu lại</a>`;
+                }
+            } else if (statusEl) {
+                statusEl.textContent = error.message;
+            }
+        }
+    });
 });
 
 document.querySelectorAll('.auth-password-toggle').forEach((button) => {
