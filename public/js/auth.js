@@ -284,19 +284,18 @@ document.querySelectorAll('[data-reset-password-form]').forEach((form) => {
 });
 
 // Nút "Gửi lại" OTP trong flow đặt lại mật khẩu
+// Nút "Gửi lại" OTP trong flow đặt lại mật khẩu
 document.querySelectorAll('[data-resend-reset-otp]').forEach((button) => {
     let cooldownTimer = null;
     const statusEl = button.parentElement.querySelector('[data-resend-status]');
 
-    button.addEventListener('click', async () => {
-        if (button.disabled) return;
-
-        const totalSeconds = parseInt(button.dataset.cooldown ?? '60', 10);
-        let remaining = totalSeconds;
-
+    // Hàm xử lý đếm ngược
+    const startCooldown = (seconds) => {
+        let remaining = seconds;
         button.disabled = true;
         button.textContent = `Gửi lại (${remaining}s)`;
-        if (statusEl) statusEl.textContent = '';
+
+        if (cooldownTimer) clearInterval(cooldownTimer);
 
         cooldownTimer = setInterval(() => {
             remaining -= 1;
@@ -309,6 +308,18 @@ document.querySelectorAll('[data-resend-reset-otp]').forEach((button) => {
                 button.textContent = `Gửi lại (${remaining}s)`;
             }
         }, 1000);
+    };
+
+    button.addEventListener('click', async () => {
+        if (button.disabled) return;
+
+        // Trạng thái chờ khi đang gọi API (chưa đếm ngược)
+        button.disabled = true;
+        button.textContent = 'Đang gửi...';
+        if (statusEl) {
+            statusEl.textContent = '';
+            statusEl.style.color = 'inherit';
+        }
 
         try {
             const response = await fetch(button.dataset.endpoint, {
@@ -328,14 +339,24 @@ document.querySelectorAll('[data-resend-reset-otp]').forEach((button) => {
                 throw new Error(firstError ?? result.message ?? 'Không thể gửi lại mã.');
             }
 
-            if (statusEl) statusEl.textContent = result.message ?? 'Đã gửi lại mã xác minh.';
-        } catch (error) {
-            if (cooldownTimer) {
-                clearInterval(cooldownTimer);
-                cooldownTimer = null;
+            // ✅ API THÀNH CÔNG -> Bắt đầu đếm ngược
+            if (statusEl) {
+                statusEl.textContent = result.message ?? 'Đã gửi lại mã xác minh.';
+                statusEl.style.color = '#10b981'; // Màu xanh lá
             }
-            button.disabled = false;
-            button.textContent = 'Gửi lại';
+            startCooldown(parseInt(button.dataset.cooldown ?? '60', 10));
+
+        } catch (error) {
+            // ❌ API LỖI
+            if (error.message.includes('chờ ít nhất') || error.message.includes('Vui lòng chờ')) {
+                // Nếu lỗi do chưa hết thời gian chờ (Cooldown từ lần gửi trước), 
+                // ta vẫn bắt đầu đếm ngược 60s để người dùng biết phải chờ
+                startCooldown(60);
+            } else {
+                // Các lỗi khác thì trả lại nút bấm bình thường
+                button.disabled = false;
+                button.textContent = 'Gửi lại';
+            }
 
             if (error.message.includes('hết hạn') || error.message.includes('bắt đầu lại')) {
                 const parent = button.closest('.auth-switch');
@@ -343,7 +364,9 @@ document.querySelectorAll('[data-resend-reset-otp]').forEach((button) => {
                     parent.innerHTML = `<span style="color:#ef4444;font-weight:500;">${error.message}</span> <a href="/quen-mat-khau" style="color:#2563eb;text-decoration:underline;white-space:nowrap;">Bắt đầu lại</a>`;
                 }
             } else if (statusEl) {
+                // Hiển thị lỗi đỏ ngay cạnh nút
                 statusEl.textContent = error.message;
+                statusEl.style.color = '#ef4444';
             }
         }
     });
