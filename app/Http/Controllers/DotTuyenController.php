@@ -81,32 +81,32 @@ class DotTuyenController extends Controller
     {
         $user = $this->authenticatedUser($request);
         $this->dotTuyenService->update(
-                (int) $caulacbo,
-                (int) $dotTuyen,
-                $user,
-                $request->validated(),
-                $request->file('poster'),
-                $request->validated('action') === 'draft',
+            (int) $caulacbo,
+            (int) $dotTuyen,
+            $user,
+            $request->validated(),
+            $request->file('poster'),
+            $request->validated('action') === 'draft',
         );
 
         return redirect()
-                ->route('caulacbo.recruitments.index', $caulacbo)
-                ->with('success', $request->validated('action') === 'draft'
-                    ? 'Đã lưu thay đổi dưới dạng bản nháp.'
-                    : 'Đã cập nhật đợt tuyển.');
+            ->route('caulacbo.recruitments.index', $caulacbo)
+            ->with('success', $request->validated('action') === 'draft'
+                ? 'Đã lưu thay đổi dưới dạng bản nháp.'
+                : 'Đã cập nhật đợt tuyển.');
     }
 
     public function destroy(Request $request, string $caulacbo, string $dotTuyen): RedirectResponse
     {
         $this->dotTuyenService->delete(
-                (int) $caulacbo,
-                (int) $dotTuyen,
-                $this->authenticatedUser($request),
+            (int) $caulacbo,
+            (int) $dotTuyen,
+            $this->authenticatedUser($request),
         );
 
         return redirect()
-                ->route('caulacbo.recruitments.index', $caulacbo)
-                ->with('success', 'Đã xóa đợt tuyển.');
+            ->route('caulacbo.recruitments.index', $caulacbo)
+            ->with('success', 'Đã xóa đợt tuyển.');
     }
 
     public function show(Request $request, string $dotTuyen): View
@@ -130,8 +130,11 @@ class DotTuyenController extends Controller
             $request->file('resume'),
         );
 
-        return redirect()
-            ->route('dot-tuyen.show', $dotTuyen)
+        $redirectRoute = $request->input('redirect_to') === 'portal'
+            ? route('portal.index')
+            : route('dot-tuyen.show', $dotTuyen);
+
+        return redirect($redirectRoute)
             ->with('success', 'Ứng tuyển thành công. Câu lạc bộ sẽ liên hệ với bạn khi hồ sơ được xem.');
     }
 
