@@ -368,9 +368,89 @@ class SuKienService
     }
 
     /**
-     * Xử lý lượt tự quét QR điểm danh của người tham gia.
-     * Kiểm tra người dùng có trong danh sách đăng ký (dang_kies) của sự kiện hay không.
+     * Lấy lịch sử điểm danh sự kiện của người dùng.
      *
+     * @return Collection<int, DangKy>
+     */
+    public function getUserAttendanceHistory(NguoiDung $user): Collection
+    {
+        return DangKy::query()
+            ->with(['suKien.cauLacBo'])
+            ->where('MaNguoiDung', $user->MaNguoiDung)
+            ->where('TrangThai', TrangThaiDangKy::DA_CHECK_IN->value)
+            ->latest('ThoiGianCheckIn')
+            ->latest('MaDangKy')
+            ->get();
+    }
+
+    /**
+     * Kiểm tra mã QR và lấy thông tin sự kiện cùng thông tin cá nhân để hiển thị form xác nhận.
+     *
+     * @return array{
+     *     status: string,
+     *     message: string,
+     *     event: SuKien,
+     *     user: NguoiDung,
+     *     token: string,
+     *     dangKy?: DangKy
+     * }
+     */
+    public function getQrConfirmationData(string $maSuKien, string $token, NguoiDung $user): array
+    {
+        $event = SuKien::with('cauLacBo')->findOrFail($maSuKien);
+
+        if (empty($event->QRCheckInSecret) || ! hash_equals((string) $event->QRCheckInSecret, $token)) {
+            return [
+                'status' => 'invalid_token',
+                'message' => 'Mã QR không hợp lệ hoặc đã được làm mới. Vui lòng quét lại mã QR hiện tại trên màn hình.',
+                'event' => $event,
+                'user' => $user,
+                'token' => $token,
+            ];
+        }
+
+        if (! $event->TrangThaiCheckIn) {
+            return [
+                'status' => 'session_closed',
+                'message' => 'Phiên điểm danh cho sự kiện này hiện đang đóng. Vui lòng liên hệ Ban tổ chức.',
+                'event' => $event,
+                'user' => $user,
+                'token' => $token,
+            ];
+        }
+
+        $existingCheckedIn = DangKy::where('MaSuKien', $event->MaSuKien)
+            ->where('MaNguoiDung', $user->MaNguoiDung)
+            ->where('TrangThai', TrangThaiDangKy::DA_CHECK_IN->value)
+            ->first();
+
+        if ($existingCheckedIn) {
+            $checkedAt = $existingCheckedIn->ThoiGianCheckIn?->format('H:i d/m/Y') ?? 'trước đó';
+
+            return [
+                'status' => 'already_checked_in',
+                'message' => "Bạn đã điểm danh sự kiện này vào lúc {$checkedAt}.",
+                'event' => $event,
+                'user' => $user,
+                'token' => $token,
+                'dangKy' => $existingCheckedIn,
+            ];
+        }
+
+        return [
+            'status' => 'ready',
+            'message' => 'Vui lòng kiểm tra thông tin cá nhân và sự kiện trước khi xác nhận điểm danh.',
+            'event' => $event,
+            'user' => $user,
+            'token' => $token,
+        ];
+    }
+
+    /**
+     * Xử lý lượt tự quét QR điểm danh của người tham gia.
+     * Kiểm tra người dùng có trong danh sách đăng ký (dang_kies) và đối chiếu thông tin cá nhân nếu có gửi kèm.
+     *
+     * @param  array<string, mixed>  $submittedInfo
      * @return array{
      *     status: string,
      *     message: string,
@@ -378,9 +458,9 @@ class SuKienService
      *     dangKy?: DangKy
      * }
      */
-    public function processQrCheckIn(string $maSuKien, string $token, NguoiDung $user): array
+    public function processQrCheckIn(string $maSuKien, string $token, NguoiDung $user, array $submittedInfo = []): array
     {
-        $event = $this->getById($maSuKien);
+        $event = SuKien::with('cauLacBo')->findOrFail($maSuKien);
 
         if (empty($event->QRCheckInSecret) || ! hash_equals((string) $event->QRCheckInSecret, $token)) {
             return [
@@ -398,7 +478,8 @@ class SuKienService
             ];
         }
 
-        $dangKy = DangKy::where('MaSuKien', $event->MaSuKien)
+        $dangKy = DangKy::with('nguoiDung')
+            ->where('MaSuKien', $event->MaSuKien)
             ->where('MaNguoiDung', $user->MaNguoiDung)
             ->where(function (Builder $query): void {
                 $query->whereNull('TrangThai')
@@ -410,6 +491,15 @@ class SuKienService
             return [
                 'status' => 'not_registered',
                 'message' => 'Bạn chưa có tên trong danh sách đăng ký của sự kiện này, hệ thống đã bỏ qua lượt điểm danh.',
+                'event' => $event,
+            ];
+        }
+
+        $registeredUser = $dangKy->nguoiDung ?? $user;
+        if ($submittedInfo !== [] && ! $this->matchesRegisteredPersonalInfo($registeredUser, $submittedInfo)) {
+            return [
+                'status' => 'not_registered',
+                'message' => 'Thông tin cá nhân không khớp với danh sách đã đăng ký sự kiện (không đăng ký hợp lệ), hệ thống đã bỏ qua lượt điểm danh.',
                 'event' => $event,
             ];
         }
@@ -441,12 +531,16 @@ class SuKienService
     }
 
     /**
-     * Điểm danh thủ công dự phòng cho người đã đăng ký.
+     * Điểm danh thủ công dự phòng cho người đã đăng ký (không áp dụng cho lượt đã hủy đăng ký).
      */
     public function manualCheckIn(string $maSuKien, int $maDangKy): DangKy
     {
         $dangKy = DangKy::where('MaSuKien', (int) $maSuKien)
             ->where('MaDangKy', $maDangKy)
+            ->where(function (Builder $query): void {
+                $query->whereNull('TrangThai')
+                    ->orWhere('TrangThai', '!=', TrangThaiDangKy::HUY_DANG_KY->value);
+            })
             ->firstOrFail();
 
         if ($dangKy->TrangThai !== TrangThaiDangKy::DA_CHECK_IN) {
@@ -458,5 +552,38 @@ class SuKienService
         }
 
         return $dangKy->refresh();
+    }
+
+    /**
+     * Đối chiếu thông tin cá nhân trên form xác nhận với hồ sơ người dùng đã đăng ký.
+     *
+     * @param  array<string, mixed>  $submittedInfo
+     */
+    private function matchesRegisteredPersonalInfo(NguoiDung $registeredUser, array $submittedInfo): bool
+    {
+        $normalize = static fn (?string $value): string => Str::lower(preg_replace('/\s+/', ' ', trim((string) $value)) ?? '');
+
+        $requiredPairs = [
+            [$registeredUser->HoTen, $submittedInfo['HoTen'] ?? null],
+            [$registeredUser->MSSV, $submittedInfo['MSSV'] ?? null],
+            [$registeredUser->Email, $submittedInfo['Email'] ?? null],
+        ];
+
+        foreach ($requiredPairs as [$expected, $actual]) {
+            if ($normalize($expected) !== $normalize(is_string($actual) ? $actual : '')) {
+                return false;
+            }
+        }
+
+        if (! empty($registeredUser->SDT) && ! empty($submittedInfo['SDT'])) {
+            $expectedPhone = preg_replace('/\s+/', '', (string) $registeredUser->SDT);
+            $actualPhone = preg_replace('/\s+/', '', (string) $submittedInfo['SDT']);
+
+            if ($expectedPhone !== $actualPhone) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

@@ -3,10 +3,10 @@
 use App\Http\Controllers\AuthPageController;
 use App\Http\Controllers\CauLacBoController;
 use App\Http\Controllers\DotTuyenController;
+use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\SuKienController;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\GoogleAuthController;
 
 Route::get('/', HomeController::class)->name('home');
 Route::get('/dang-nhap', [AuthPageController::class, 'login'])->name('login');
@@ -114,6 +114,8 @@ Route::middleware('auth')->group(function () {
     Route::post('sukien/{id}/diem-danh/toggle', [SuKienController::class, 'toggleCheckIn'])->whereNumber('id')->name('sukien.attendance.toggle');
     Route::post('sukien/{id}/diem-danh/tao-lai-qr', [SuKienController::class, 'regenerateQr'])->whereNumber('id')->name('sukien.attendance.regenerate');
     Route::post('sukien/{id}/diem-danh/{maDangKy}/thu-cong', [SuKienController::class, 'manualCheckIn'])->whereNumber(['id', 'maDangKy'])->name('sukien.attendance.manual');
+    Route::get('diem-danh/qr/{id}/{token}/thong-tin', [SuKienController::class, 'qrPreview'])->whereNumber('id')->name('sukien.qr.preview');
+    Route::post('diem-danh/qr/{id}/{token}/xac-nhan', [SuKienController::class, 'confirmQrCheckIn'])->whereNumber('id')->name('sukien.qr.confirm');
     Route::get('diem-danh/qr/{id}/{token}', [SuKienController::class, 'qrCheckIn'])->whereNumber('id')->name('sukien.qr.checkin');
     Route::get('tu-quet-qr', [SuKienController::class, 'qrScanner'])->name('qr.scanner');
     Route::get('sukien/{id}', [SuKienController::class, 'show'])->whereNumber('id')->name('sukien.show');

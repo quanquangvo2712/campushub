@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\BulkSuKienRequest;
+use App\Http\Requests\ConfirmQrCheckInRequest;
 use App\Http\Requests\SuKienRequest;
 use App\Models\NguoiDung;
 use App\Services\CauLacBoService;
@@ -160,14 +161,109 @@ class SuKienController extends Controller
             abort(403, 'Vui lòng đăng nhập bằng tài khoản sinh viên để điểm danh.');
         }
 
+        if ($request->expectsJson()) {
+            return $this->qrPreview($request, $id, $token);
+        }
+
+        if (view()->exists('sukien.qr_confirm')) {
+            $data = $this->suKienService->getQrConfirmationData($id, $token, $user);
+
+            if ($data['status'] !== 'ready') {
+                return view('sukien.qr_result', $data);
+            }
+
+            return view('sukien.qr_confirm', $data);
+        }
+
         $result = $this->suKienService->processQrCheckIn($id, $token, $user);
 
         return view('sukien.qr_result', $result);
     }
 
-    public function qrScanner()
+    public function qrPreview(Request $request, string $id, string $token)
     {
-        return view('sukien.qr_scanner');
+        $user = $request->user();
+        if (! $user instanceof NguoiDung) {
+            return response()->json([
+                'status' => 'unauthenticated',
+                'message' => 'Vui lòng đăng nhập bằng tài khoản sinh viên để điểm danh.',
+            ], 403);
+        }
+
+        $data = $this->suKienService->getQrConfirmationData($id, $token, $user);
+        $event = $data['event'];
+
+        return response()->json([
+            'status' => $data['status'],
+            'message' => $data['message'],
+            'confirmUrl' => route('sukien.qr.confirm', [$event->MaSuKien, $token]),
+            'event' => [
+                'id' => $event->MaSuKien,
+                'tenSuKien' => $event->TenSuKien,
+                'clb' => $event->cauLacBo?->TenCLB ?? 'Sự kiện chung',
+                'diaDiem' => $event->DiaDiem ?: 'Chưa cập nhật',
+                'thoiGianBatDau' => $event->ThoiGianBatDau?->format('H:i d/m/Y') ?? 'Chưa cập nhật',
+                'thoiGianKetThuc' => $event->ThoiGianKetThuc?->format('H:i d/m/Y') ?? 'Chưa cập nhật',
+                'loaiSuKien' => $event->LoaiSuKien?->label() ?? 'Không rõ',
+                'soLuongToiDa' => $event->SoLuongToiDa,
+            ],
+            'user' => [
+                'HoTen' => $user->HoTen ?? '',
+                'MSSV' => $user->MSSV ?? '',
+                'Email' => $user->Email ?? '',
+                'SDT' => $user->SDT ?? '',
+                'Khoa' => $user->Khoa ?? '',
+                'Nganh' => $user->Nganh ?? '',
+                'KhoaHoc' => $user->KhoaHoc ?? '',
+            ],
+            'checkedInAt' => isset($data['dangKy'])
+                ? ($data['dangKy']->ThoiGianCheckIn?->format('H:i:s d/m/Y') ?? '—')
+                : null,
+        ]);
+    }
+
+    public function confirmQrCheckIn(ConfirmQrCheckInRequest $request, string $id, string $token)
+    {
+        $user = $request->user();
+        if (! $user instanceof NguoiDung) {
+            abort(403, 'Vui lòng đăng nhập bằng tài khoản sinh viên để điểm danh.');
+        }
+
+        $result = $this->suKienService->processQrCheckIn($id, $token, $user, $request->validated());
+
+        if ($request->expectsJson()) {
+            $dangKy = $result['dangKy'] ?? null;
+            $event = $result['event'];
+
+            return response()->json([
+                'status' => $result['status'],
+                'message' => $result['message'],
+                'checkedInAt' => $dangKy?->ThoiGianCheckIn?->format('H:i:s d/m/Y'),
+                'historyItem' => $dangKy ? [
+                    'id' => $dangKy->MaDangKy,
+                    'tenSuKien' => $event->TenSuKien,
+                    'clb' => $event->cauLacBo?->TenCLB ?? 'Sự kiện chung',
+                    'diaDiem' => $event->DiaDiem ?: 'Chưa cập nhật',
+                    'thoiGianCheckIn' => $dangKy->ThoiGianCheckIn?->format('H:i:s d/m/Y') ?? '—',
+                    'phuongThuc' => $dangKy->PhuongThucCheckIn === 'MANUAL' ? 'Thủ công' : 'Tự quét QR',
+                    'eventUrl' => route('sukien.show', $event->MaSuKien),
+                ] : null,
+            ]);
+        }
+
+        return view('sukien.qr_result', $result);
+    }
+
+    public function qrScanner(Request $request)
+    {
+        $user = $request->user();
+        $attendanceHistory = $user instanceof NguoiDung
+            ? $this->suKienService->getUserAttendanceHistory($user)
+            : collect();
+
+        return view('sukien.qr_scanner', [
+            'attendanceHistory' => $attendanceHistory,
+        ]);
     }
 
     /**
