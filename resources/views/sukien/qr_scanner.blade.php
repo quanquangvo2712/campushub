@@ -16,7 +16,9 @@
 
             <div class="bg-light rounded-3 p-3 mb-3 text-center">
                 <div id="qr-reader" style="max-width: 420px; margin: 0 auto;"></div>
-                <div id="qr-scanner-status" class="small text-muted mt-2">Đang khởi tạo camera...</div>
+                <div id="qr-scanner-status" class="small text-muted mt-2" role="status" aria-live="polite">
+                    Đang khởi tạo camera...
+                </div>
             </div>
 
             <hr class="my-3">
@@ -29,11 +31,15 @@
                     <input type="url"
                            class="form-control form-control-sm"
                            id="manual-qr-url"
-                           placeholder="http://127.0.0.1:8000/diem-danh/qr/1/..."
+                           placeholder="Dán đường dẫn QR của sự kiện"
+                           autocomplete="url"
                            required>
+                    <div class="form-text">Chỉ chấp nhận đường dẫn điểm danh thuộc chính website UniClub đang mở.</div>
                 </div>
                 <div class="col-md-3">
-                    <button type="submit" class="btn btn-primary btn-sm w-100">Điểm danh ngay</button>
+                    <button type="submit" class="btn btn-primary btn-sm w-100" id="manual-qr-submit">
+                        Điểm danh ngay
+                    </button>
                 </div>
             </form>
         </div>
@@ -48,55 +54,105 @@ document.addEventListener('DOMContentLoaded', function () {
     const statusEl = document.getElementById('qr-scanner-status');
     const manualForm = document.getElementById('manual-qr-form');
     const manualInput = document.getElementById('manual-qr-url');
+    const submitBtn = document.getElementById('manual-qr-submit');
+    let hasNavigated = false;
+    let scanner = null;
 
-    function handleQrTarget(rawText) {
+    function setStatus(message) {
+        if (statusEl) statusEl.textContent = message;
+    }
+
+    function getValidQrUrl(rawText) {
         try {
-            const url = new URL(rawText, window.location.origin);
-            if (url.origin === window.location.origin && url.pathname.startsWith('/diem-danh/qr/')) {
-                window.location.href = url.href;
-                return true;
+            const value = String(rawText || '').trim();
+            if (!value) return null;
+
+            const url = new URL(value, window.location.origin);
+
+            // Không cho phép QR chuyển người dùng sang website bên ngoài.
+            if (url.origin !== window.location.origin || url.username || url.password) {
+                return null;
             }
-        } catch (e) {
-            // URL không hợp lệ
+
+            // Hỗ trợ Laravel chạy ở domain gốc hoặc trong thư mục con (ví dụ /campushub/public).
+            const isCheckInPath = /(?:^|\/)diem-danh\/qr\/[^/]+\/[^/]+\/?$/.test(url.pathname);
+            if (!isCheckInPath) return null;
+
+            return url;
+        } catch (error) {
+            return null;
         }
-        return false;
+    }
+
+    async function handleQrTarget(rawText) {
+        if (hasNavigated) return false;
+
+        const targetUrl = getValidQrUrl(rawText);
+        if (!targetUrl) return false;
+
+        hasNavigated = true;
+        setStatus('Đã nhận diện mã QR. Đang chuyển đến trang điểm danh...');
+
+        if (scanner) {
+            try {
+                await scanner.stop();
+            } catch (error) {
+                // Có thể scanner chưa chạy hoặc đã tự dừng; vẫn tiếp tục điều hướng.
+            }
+        }
+
+        window.location.assign(targetUrl.href);
+        return true;
     }
 
     if (manualForm) {
-        manualForm.addEventListener('submit', function (e) {
-            e.preventDefault();
-            if (!handleQrTarget(manualInput.value.trim())) {
-                alert('Đường dẫn QR không thuộc hệ thống điểm danh của UniClub.');
+        manualForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+
+            const targetUrl = getValidQrUrl(manualInput.value);
+            if (!targetUrl) {
+                setStatus('Đường dẫn không hợp lệ. Vui lòng dùng đúng link QR của sự kiện trên UniClub.');
+                manualInput.focus();
+                return;
             }
+
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Đang chuyển...';
+            }
+            await handleQrTarget(targetUrl.href);
         });
     }
 
-    if (typeof Html5Qrcode !== 'undefined') {
-        const html5QrCode = new Html5Qrcode('qr-reader');
-        Html5Qrcode.getCameras().then(function (devices) {
-            if (!devices || !devices.length) {
-                statusEl.textContent = 'Không tìm thấy camera. Bạn có thể dán đường dẫn QR ở ô bên dưới.';
-                return;
-            }
-            html5QrCode.start(
-                { facingMode: 'environment' },
-                { fps: 10, qrbox: { width: 240, height: 240 } },
-                function (decodedText) {
-                    if (handleQrTarget(decodedText)) {
-                        html5QrCode.stop().catch(() => {});
-                    }
-                }
-            ).then(function () {
-                statusEl.textContent = 'Camera đã sẵn sàng. Đưa mã QR vào khung hình.';
-            }).catch(function () {
-                statusEl.textContent = 'Không thể truy cập camera (cần cấp quyền hoặc HTTPS). Bạn có thể dán link QR ở ô bên dưới.';
-            });
-        }).catch(function () {
-            statusEl.textContent = 'Không tìm thấy camera trên thiết bị. Bạn có thể dán link QR ở ô bên dưới.';
-        });
-    } else {
-        statusEl.textContent = 'Không tải được thư viện quét camera. Vui lòng dán đường dẫn QR ở ô bên dưới.';
+    if (typeof Html5Qrcode === 'undefined') {
+        setStatus('Không tải được thư viện quét camera. Bạn có thể dán đường dẫn QR ở bên dưới.');
+        return;
     }
+
+    scanner = new Html5Qrcode('qr-reader');
+
+    Html5Qrcode.getCameras().then(function (devices) {
+        if (!devices || devices.length === 0) {
+            setStatus('Không tìm thấy camera. Bạn có thể dán đường dẫn QR ở bên dưới.');
+            return;
+        }
+
+        return scanner.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: { width: 240, height: 240 } },
+            function (decodedText) {
+                handleQrTarget(decodedText);
+            },
+            function () {
+                // Bỏ qua lỗi đọc từng khung hình; thư viện sẽ tiếp tục quét.
+            }
+        ).then(function () {
+            setStatus('Camera đã sẵn sàng. Đưa mã QR vào khung hình.');
+        });
+    }).catch(function (error) {
+        console.warn('Không thể khởi động camera QR:', error);
+        setStatus('Không thể truy cập camera (hãy cấp quyền camera hoặc dùng HTTPS). Bạn có thể dán link QR bên dưới.');
+    });
 });
 </script>
 @endpush

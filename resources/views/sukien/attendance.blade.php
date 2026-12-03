@@ -26,11 +26,11 @@
             </div>
             <div class="attendance-heading-actions">
                 <span class="attendance-status {{ $suKien->TrangThaiCheckIn ? 'is-open' : 'is-closed' }}" id="attendance-session-badge">
-                    <i></i>{{ $suKien->TrangThaiCheckIn ? 'Đang mở điểm danh' : 'Đang đóng điểm danh' }}
+                    <i></i><span id="attendance-session-label">{{ $suKien->TrangThaiCheckIn ? 'Đang mở điểm danh' : 'Đang đóng điểm danh' }}</span>
                 </span>
                 <form method="POST" action="{{ route('sukien.attendance.toggle', $suKien->MaSuKien) }}" class="d-inline">
                     @csrf
-                    <button class="secondary-button" type="submit">
+                    <button class="secondary-button" type="submit" id="attendance-toggle-button">
                         {{ $suKien->TrangThaiCheckIn ? 'Đóng điểm danh' : 'Mở điểm danh' }}
                     </button>
                 </form>
@@ -61,8 +61,8 @@
                 </div>
                 <div>
                     <span class="attendance-section-kicker">ĐIỂM DANH SỰ KIỆN</span>
-                    <h2>{{ $suKien->TrangThaiCheckIn ? 'Mã QR đang hoạt động' : 'Mã QR đã tạo (Chưa mở phiên)' }}</h2>
-                    <p>
+                    <h2 id="attendance-qr-title">{{ $suKien->TrangThaiCheckIn ? 'Mã QR đang hoạt động' : 'Mã QR đã tạo (Chưa mở phiên)' }}</h2>
+                    <p id="attendance-qr-description">
                         @if ($suKien->TrangThaiCheckIn)
                             Sinh viên quét mã QR này để tự động điểm danh. Hệ thống chỉ ghi nhận những tài khoản có trong danh sách đăng ký sự kiện.
                         @else
@@ -88,7 +88,7 @@
                     <div><dt>Thời gian bắt đầu</dt><dd>{{ $suKien->ThoiGianBatDau?->format('d/m/Y H:i') ?: 'Chưa cập nhật' }}</dd></div>
                     <div><dt>Thời gian kết thúc</dt><dd>{{ $suKien->ThoiGianKetThuc?->format('d/m/Y H:i') ?: 'Chưa cập nhật' }}</dd></div>
                     <div><dt>Đã đăng ký</dt><dd id="session-total-registered">{{ number_format($stats['totalRegistered']) }} người</dd></div>
-                    <div><dt>Trạng thái phiên QR</dt><dd>{{ $suKien->TrangThaiCheckIn ? 'ĐANG MỞ' : 'ĐANG ĐÓNG' }}</dd></div>
+                    <div><dt>Trạng thái phiên QR</dt><dd id="session-state-label">{{ $suKien->TrangThaiCheckIn ? 'ĐANG MỞ' : 'ĐANG ĐÓNG' }}</dd></div>
                 </dl>
             </aside>
         </section>
@@ -168,45 +168,50 @@
             </div>
         </section>
 
-        @if ($pendingList->isNotEmpty())
-            <section class="attendance-roster">
-                <div class="attendance-roster-heading">
-                    <div>
-                        <h2>Danh sách đã đăng ký (Chưa điểm danh)</h2>
-                        <p>Dùng nút "Xác nhận có mặt" để điểm danh thủ công dự phòng nếu sinh viên gặp sự cố thiết bị.</p>
-                    </div>
+        <section class="attendance-roster" id="pending-roster">
+            <div class="attendance-roster-heading">
+                <div>
+                    <h2>Danh sách đã đăng ký (Chưa điểm danh)</h2>
+                    <p>Dùng nút "Xác nhận có mặt" để điểm danh thủ công dự phòng nếu sinh viên gặp sự cố thiết bị.</p>
                 </div>
-                <div class="table-responsive px-3 pb-3">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
+            </div>
+
+            <div id="pending-empty" class="attendance-empty" @if ($pendingList->isNotEmpty()) hidden @endif>
+                <span class="attendance-empty-icon" aria-hidden="true">✓</span>
+                <strong>Không còn người chờ điểm danh</strong>
+                <span>Tất cả người đã đăng ký hiện đã được ghi nhận điểm danh.</span>
+            </div>
+
+            <div id="pending-table-wrap" class="table-responsive px-3 pb-3" @if ($pendingList->isEmpty()) hidden @endif>
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>Họ và tên</th>
+                            <th>MSSV</th>
+                            <th>Email</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pending-tbody">
+                        @foreach ($pendingList as $index => $dk)
                             <tr>
-                                <th>#</th>
-                                <th>Họ và tên</th>
-                                <th>MSSV</th>
-                                <th>Email</th>
-                                <th class="text-end">Thao tác</th>
+                                <td>{{ $index + 1 }}</td>
+                                <td class="fw-semibold">{{ $dk->nguoiDung?->HoTen ?? 'Không rõ' }}</td>
+                                <td>{{ $dk->nguoiDung?->MSSV ?? '—' }}</td>
+                                <td class="text-muted">{{ $dk->nguoiDung?->Email ?? '—' }}</td>
+                                <td class="text-end">
+                                    <form method="POST" action="{{ route('sukien.attendance.manual', [$suKien->MaSuKien, $dk->MaDangKy]) }}" class="d-inline">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-outline-success">Xác nhận có mặt</button>
+                                    </form>
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody id="pending-tbody">
-                            @foreach ($pendingList as $index => $dk)
-                                <tr>
-                                    <td>{{ $index + 1 }}</td>
-                                    <td class="fw-semibold">{{ $dk->nguoiDung?->HoTen ?? 'Không rõ' }}</td>
-                                    <td>{{ $dk->nguoiDung?->MSSV ?? '—' }}</td>
-                                    <td class="text-muted">{{ $dk->nguoiDung?->Email ?? '—' }}</td>
-                                    <td class="text-end">
-                                        <form method="POST" action="{{ route('sukien.attendance.manual', [$suKien->MaSuKien, $dk->MaDangKy]) }}" class="d-inline">
-                                            @csrf
-                                            <button type="submit" class="btn btn-sm btn-outline-success">Xác nhận có mặt</button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-        @endif
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </section>
 @endsection
 
@@ -219,7 +224,9 @@ document.addEventListener('DOMContentLoaded', function () {
     const dataUrl = @json(route('sukien.attendance.data', $suKien->MaSuKien));
     const csrfToken = @json(csrf_token());
     let isOpen = @json((bool) $suKien->TrangThaiCheckIn);
+    let isRefreshing = false;
 
+    // Tạo mã QR từ URL do Backend cung cấp.
     if (qrContainer && typeof QRCode !== 'undefined') {
         new QRCode(qrContainer, {
             text: qrUrl,
@@ -229,20 +236,82 @@ document.addEventListener('DOMContentLoaded', function () {
             colorLight: '#ffffff',
             correctLevel: QRCode.CorrectLevel.M
         });
+    } else if (qrContainer) {
+        qrContainer.textContent = 'Không tải được thư viện tạo mã QR.';
     }
 
+    // Sao chép liên kết QR; dùng prompt làm phương án dự phòng khi Clipboard API không khả dụng.
     const copyBtn = document.getElementById('btn-copy-qr-url');
     if (copyBtn) {
         copyBtn.addEventListener('click', async function () {
+            const urlToCopy = copyBtn.dataset.url;
             try {
-                await navigator.clipboard.writeText(copyBtn.dataset.url);
-                const original = copyBtn.textContent;
+                if (!navigator.clipboard || !window.isSecureContext) {
+                    throw new Error('Clipboard API không khả dụng');
+                }
+                await navigator.clipboard.writeText(urlToCopy);
+                const original = copyBtn.textContent.trim();
                 copyBtn.textContent = 'Đã sao chép!';
-                setTimeout(() => { copyBtn.textContent = original; }, 2000);
-            } catch (e) {
-                prompt('Sao chép đường dẫn điểm danh:', copyBtn.dataset.url);
+                copyBtn.disabled = true;
+                setTimeout(function () {
+                    copyBtn.textContent = original;
+                    copyBtn.disabled = false;
+                }, 1800);
+            } catch (error) {
+                window.prompt('Sao chép đường dẫn điểm danh:', urlToCopy);
             }
         });
+    }
+
+    // Nút trình chiếu toàn màn hình.
+    const fullscreenBtn = document.querySelector('[data-fullscreen-toggle]');
+    if (fullscreenBtn) {
+        fullscreenBtn.addEventListener('click', async function () {
+            try {
+                if (document.fullscreenElement) {
+                    await document.exitFullscreen();
+                } else if (document.documentElement.requestFullscreen) {
+                    await document.documentElement.requestFullscreen();
+                } else {
+                    throw new Error('Trình duyệt không hỗ trợ toàn màn hình');
+                }
+            } catch (error) {
+                alert('Không thể bật chế độ toàn màn hình trên trình duyệt này.');
+            }
+        });
+    }
+
+    function setSessionState(open) {
+        isOpen = Boolean(open);
+
+        const badge = document.getElementById('attendance-session-badge');
+        const badgeLabel = document.getElementById('attendance-session-label');
+        const qrTitle = document.getElementById('attendance-qr-title');
+        const qrDescription = document.getElementById('attendance-qr-description');
+        const sessionLabel = document.getElementById('session-state-label');
+        const toggleButton = document.getElementById('attendance-toggle-button');
+
+        if (badge) {
+            badge.classList.toggle('is-open', isOpen);
+            badge.classList.toggle('is-closed', !isOpen);
+        }
+        if (badgeLabel) {
+            badgeLabel.textContent = isOpen ? 'Đang mở điểm danh' : 'Đang đóng điểm danh';
+        }
+        if (qrTitle) {
+            qrTitle.textContent = isOpen ? 'Mã QR đang hoạt động' : 'Mã QR đã tạo (Chưa mở phiên)';
+        }
+        if (qrDescription) {
+            qrDescription.textContent = isOpen
+                ? 'Sinh viên quét mã QR này để tự động điểm danh. Hệ thống chỉ ghi nhận những tài khoản có trong danh sách đăng ký sự kiện.'
+                : 'Mã QR đã sẵn sàng. Nhấn Mở điểm danh để bắt đầu tiếp nhận lượt quét QR từ người tham gia.';
+        }
+        if (sessionLabel) {
+            sessionLabel.textContent = isOpen ? 'ĐANG MỞ' : 'ĐANG ĐÓNG';
+        }
+        if (toggleButton) {
+            toggleButton.textContent = isOpen ? 'Đóng điểm danh' : 'Mở điểm danh';
+        }
     }
 
     function renderCheckedInRows(list) {
@@ -261,7 +330,7 @@ document.addEventListener('DOMContentLoaded', function () {
         emptyBox.hidden = true;
         tableWrap.hidden = false;
 
-        const rows = list.map((item, idx) => {
+        const rows = list.map(function (item, idx) {
             const tr = document.createElement('tr');
 
             const tdIdx = document.createElement('td');
@@ -269,23 +338,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const tdName = document.createElement('td');
             tdName.className = 'fw-semibold';
-            tdName.textContent = item.name;
+            tdName.textContent = item.name || 'Không rõ';
 
             const tdMssv = document.createElement('td');
-            tdMssv.textContent = item.mssv;
+            tdMssv.textContent = item.mssv || '—';
 
             const tdEmail = document.createElement('td');
             tdEmail.className = 'text-muted';
-            tdEmail.textContent = item.email;
+            tdEmail.textContent = item.email || '—';
 
             const tdMethod = document.createElement('td');
             const badge = document.createElement('span');
             badge.className = item.methodCode === 'MANUAL' ? 'badge bg-secondary' : 'badge bg-success';
-            badge.textContent = item.method;
+            badge.textContent = item.method || (item.methodCode === 'MANUAL' ? 'Thủ công' : 'Tự quét QR');
             tdMethod.appendChild(badge);
 
             const tdTime = document.createElement('td');
-            tdTime.textContent = item.checkedInAt;
+            tdTime.textContent = item.checkedInAt || '—';
 
             tr.append(tdIdx, tdName, tdMssv, tdEmail, tdMethod, tdTime);
             return tr;
@@ -295,10 +364,22 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderPendingRows(list) {
+        const emptyBox = document.getElementById('pending-empty');
+        const tableWrap = document.getElementById('pending-table-wrap');
         const tbody = document.getElementById('pending-tbody');
-        if (!tbody) return;
+        if (!tbody || !emptyBox || !tableWrap) return;
 
-        const rows = list.map((item, idx) => {
+        if (!list.length) {
+            emptyBox.hidden = false;
+            tableWrap.hidden = true;
+            tbody.replaceChildren();
+            return;
+        }
+
+        emptyBox.hidden = true;
+        tableWrap.hidden = false;
+
+        const rows = list.map(function (item, idx) {
             const tr = document.createElement('tr');
 
             const tdIdx = document.createElement('td');
@@ -306,35 +387,40 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const tdName = document.createElement('td');
             tdName.className = 'fw-semibold';
-            tdName.textContent = item.name;
+            tdName.textContent = item.name || 'Không rõ';
 
             const tdMssv = document.createElement('td');
-            tdMssv.textContent = item.mssv;
+            tdMssv.textContent = item.mssv || '—';
 
             const tdEmail = document.createElement('td');
             tdEmail.className = 'text-muted';
-            tdEmail.textContent = item.email;
+            tdEmail.textContent = item.email || '—';
 
             const tdAction = document.createElement('td');
             tdAction.className = 'text-end';
 
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = item.manualUrl;
-            form.className = 'd-inline';
+            if (item.manualUrl) {
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = item.manualUrl;
+                form.className = 'd-inline';
 
-            const tokenInput = document.createElement('input');
-            tokenInput.type = 'hidden';
-            tokenInput.name = '_token';
-            tokenInput.value = csrfToken;
+                const tokenInput = document.createElement('input');
+                tokenInput.type = 'hidden';
+                tokenInput.name = '_token';
+                tokenInput.value = csrfToken;
 
-            const btn = document.createElement('button');
-            btn.type = 'submit';
-            btn.className = 'btn btn-sm btn-outline-success';
-            btn.textContent = 'Xác nhận có mặt';
+                const btn = document.createElement('button');
+                btn.type = 'submit';
+                btn.className = 'btn btn-sm btn-outline-success';
+                btn.textContent = 'Xác nhận có mặt';
 
-            form.append(tokenInput, btn);
-            tdAction.appendChild(form);
+                form.append(tokenInput, btn);
+                tdAction.appendChild(form);
+            } else {
+                tdAction.textContent = 'Không có thao tác';
+            }
+
             tr.append(tdIdx, tdName, tdMssv, tdEmail, tdAction);
             return tr;
         });
@@ -343,22 +429,42 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     async function refreshAttendance() {
-        try {
-            const res = await fetch(dataUrl, { headers: { 'Accept': 'application/json' } });
-            if (!res.ok) return;
-            const payload = await res.json();
+        if (isRefreshing) return;
+        isRefreshing = true;
 
-            isOpen = payload.isOpen;
-            document.getElementById('stat-checked-in').textContent = payload.stats.checkedIn;
-            document.getElementById('stat-qr-self').textContent = payload.stats.qrSelf;
-            document.getElementById('stat-manual').textContent = payload.stats.manual;
-            document.getElementById('stat-registered').textContent = payload.stats.totalRegistered;
-            document.getElementById('session-total-registered').textContent = payload.stats.totalRegistered + ' người';
+        try {
+            const response = await fetch(dataUrl, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                cache: 'no-store'
+            });
+
+            if (!response.ok) {
+                throw new Error('Không thể tải dữ liệu điểm danh (HTTP ' + response.status + ')');
+            }
+
+            const payload = await response.json();
+            if (!payload.stats || !Array.isArray(payload.checkedInList) || !Array.isArray(payload.pendingList)) {
+                throw new Error('Dữ liệu điểm danh trả về không đúng định dạng');
+            }
+
+            setSessionState(payload.isOpen);
+            document.getElementById('stat-checked-in').textContent = payload.stats.checkedIn ?? 0;
+            document.getElementById('stat-qr-self').textContent = payload.stats.qrSelf ?? 0;
+            document.getElementById('stat-manual').textContent = payload.stats.manual ?? 0;
+            document.getElementById('stat-registered').textContent = payload.stats.totalRegistered ?? 0;
+            document.getElementById('session-total-registered').textContent =
+                (payload.stats.totalRegistered ?? 0) + ' người';
 
             renderCheckedInRows(payload.checkedInList);
             renderPendingRows(payload.pendingList);
-        } catch (err) {
-            console.error('Lỗi tải dữ liệu điểm danh:', err);
+        } catch (error) {
+            console.error('Lỗi tải dữ liệu điểm danh:', error);
+        } finally {
+            isRefreshing = false;
         }
     }
 
@@ -367,11 +473,8 @@ document.addEventListener('DOMContentLoaded', function () {
         refreshBtn.addEventListener('click', refreshAttendance);
     }
 
-    setInterval(function () {
-        if (isOpen) {
-            refreshAttendance();
-        }
-    }, 4000);
-});
-</script>
+    // Đồng bộ cả trạng thái phiên và hai danh sách, kể cả khi phiên đang đóng.
+    refreshAttendance();
+    window.setInterval(refreshAttendance, 4000);
+});</script>
 @endpush
