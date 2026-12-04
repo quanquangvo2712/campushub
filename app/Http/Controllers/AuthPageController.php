@@ -102,10 +102,10 @@ class AuthPageController extends Controller
                 ->latest('NgayBatDau')
                 ->first()
                 ?? DotTuyenThanhVien::query()
-                    ->with('cauLacBo')
-                    ->where('LaBanNhap', false)
-                    ->latest('NgayBatDau')
-                    ->first();
+                ->with('cauLacBo')
+                ->where('LaBanNhap', false)
+                ->latest('NgayBatDau')
+                ->first();
         }
 
         return [
@@ -118,4 +118,28 @@ class AuthPageController extends Controller
             ],
         ];
     }
+
+    public function showForgotPassword(): View|RedirectResponse
+    {
+        if (Auth::guard('web')->check()) {
+            return redirect()->route('home');
+        }
+
+        return view('auth.forgot-password', $this->getAuthPromoData());
+    }
+
+    public function showResetPassword(Request $request): View|RedirectResponse
+{
+    if (Auth::guard('web')->check()) {
+        return redirect()->route('home');
+    }
+
+    $email = (string) $request->query('email', '');
+    abort_if($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL), 404);
+
+    return view('auth.reset-password', [
+        'email'    => $email,
+        'verified' => app(\App\Services\PasswordResetService::class)->isVerified($email),
+    ] + $this->getAuthPromoData());
+}
 }

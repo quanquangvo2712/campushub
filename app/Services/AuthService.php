@@ -7,6 +7,7 @@ use App\Enums\NguoiDungVaiTro;
 use App\Models\NguoiDung;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -31,9 +32,29 @@ class AuthService
         ]);
     }
 
+    public function registerFromVerifiedPayload(array $payload): NguoiDung
+    {
+        return DB::transaction(function () use ($payload): NguoiDung {
+            return NguoiDung::query()->create([
+                'TenTaiKhoan' => $payload['TenTaiKhoan'],
+                'MatKhauHash' => $payload['password'], // đã hash sẵn trong OTP service
+                'MSSV'        => $payload['MSSV'],
+                'HoTen'       => $payload['HoTen'],
+                'SDT'         => $payload['SDT'] ?? null,
+                'Email'       => $payload['Email'],
+                'NgaySinh'    => $payload['NgaySinh'],
+                'Khoa'        => $payload['Khoa'] ?? null,
+                'Nganh'       => $payload['Nganh'] ?? null,
+                'KhoaHoc'     => $payload['KhoaHoc'] ?? null,
+                'VaiTro'      => NguoiDungVaiTro::USER,
+                'TrangThai'   => NguoiDungTrangThai::HOAT_DONG,
+            ]);
+        });
+    }
+
     public function login(string $identifier, string $password, bool $remember, ?string $ipAddress): NguoiDung
     {
-        $throttleKey = 'auth-login:'.hash('sha256', mb_strtolower($identifier).'|'.($ipAddress ?? 'unknown'));
+        $throttleKey = 'auth-login:' . hash('sha256', mb_strtolower($identifier) . '|' . ($ipAddress ?? 'unknown'));
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             throw ValidationException::withMessages([
