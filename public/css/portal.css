@@ -1,4 +1,12 @@
-/* Giao diện Cổng Đăng ký Hoạt động & Sự kiện (Bootstrap 5.3 + Dark Mode) */
+/* Giao diện Cổng Đăng ký Hoạt động & Sự kiện (đồng bộ Light/Dark Mode theo biến của UniClub) */
+
+.portal-page,
+div.portal-page.bg-light,
+html[data-theme="dark"] div.portal-page.bg-light {
+    background-color: var(--page) !important;
+    color: var(--text) !important;
+    min-height: calc(100vh - 76px);
+}
 
 .portal-wrapper {
     max-width: 1240px;
@@ -11,14 +19,14 @@
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #64748b;
+    color: var(--text-soft);
 }
 
 .portal-hero-banner {
     background: linear-gradient(135deg, #0b1222 0%, #111d36 60%, #0d2b3e 100%);
     color: #f8fafc;
     border-radius: 1rem;
-    border: 1px solid rgba(148, 163, 184, 0.16);
+    border: 1px solid rgba(148, 163, 184, 0.18);
     padding: 1.5rem 1.75rem;
 }
 
@@ -51,9 +59,10 @@
 }
 
 .portal-section-card {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
+    background: var(--surface);
+    border: 1px solid var(--line);
     border-radius: 1rem;
+    color: var(--text);
 }
 
 .portal-filter-btn {
@@ -61,21 +70,21 @@
     font-size: 0.85rem;
     font-weight: 600;
     padding: 0.4rem 0.95rem;
-    border: 1px solid #e2e8f0;
-    background: #ffffff;
-    color: #334155;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--text-soft);
     text-decoration: none;
     transition: all 0.15s ease;
 }
 
 .portal-filter-btn:hover {
-    background: #f1f5f9;
-    color: #0f172a;
+    background: var(--surface-soft);
+    color: var(--text);
 }
 
 .portal-filter-btn.is-active {
-    background: #0f172a;
-    border-color: #0f172a;
+    background: var(--navy-bg);
+    border-color: var(--navy-bg);
     color: #ffffff;
 }
 
@@ -96,8 +105,19 @@
     justify-content: center;
     font-size: 1.2rem;
     flex-shrink: 0;
-    background: #e7f1ff;
-    color: #0d6efd;
+    background: var(--blue-soft);
+    color: var(--blue);
+}
+
+.portal-table {
+    --bs-table-bg: var(--surface);
+    --bs-table-color: var(--text);
+    --bs-table-border-color: var(--line);
+    --bs-table-hover-bg: var(--surface-soft);
+    --bs-table-hover-color: var(--text);
+    background-color: var(--surface) !important;
+    color: var(--text) !important;
+    border-color: var(--line) !important;
 }
 
 .portal-table thead th {
@@ -105,26 +125,35 @@
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: #64748b;
-    background: #f8fafc;
+    color: var(--text-soft);
+    background: var(--surface-soft) !important;
+    border-color: var(--line) !important;
+}
+
+.portal-table tbody td {
+    background-color: transparent !important;
+    color: var(--text);
+    border-color: var(--line) !important;
 }
 
 .portal-progress {
     height: 6px;
     border-radius: 999px;
-    background-color: #e2e8f0;
+    background-color: var(--line);
 }
 
 .portal-club-card {
-    border: 1px solid #e2e8f0;
+    background: var(--surface);
+    border: 1px solid var(--line);
     border-radius: 1rem;
     overflow: hidden;
+    color: var(--text);
     transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
 .portal-club-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
 }
 
 .portal-club-cover {
@@ -147,7 +176,7 @@
     width: 64px;
     height: 64px;
     border-radius: 1rem;
-    background: #0f172a;
+    background: var(--navy-bg);
     color: #ffffff;
     display: inline-flex;
     align-items: center;
@@ -160,42 +189,141 @@
     background: linear-gradient(135deg, #0b1222 0%, #13213c 100%);
     color: #f8fafc;
     border-radius: 1rem;
+    border: 1px solid rgba(148, 163, 184, 0.18);
     padding: 1.75rem 2rem;
 }
 
-/* Hỗ trợ Dark Mode đồng bộ với giao diện UniClub */
-[data-theme="dark"] .portal-section-card,
-[data-theme="dark"] .portal-club-card {
-    background: #141c2f;
-    border-color: #24304a;
-    color: #e2e8f0;
+/* =========================================================
+   ĐỒNG BỘ DARK MODE CHO TOÀN BỘ THÀNH PHẦN BOOTSTRAP 5.3
+   ========================================================= */
+html[data-theme="dark"] .portal-page .text-secondary {
+    color: var(--text-soft) !important;
 }
 
-[data-theme="dark"] .portal-table {
-    --bs-table-bg: #141c2f;
-    --bs-table-color: #e2e8f0;
-    --bs-table-border-color: #24304a;
-    --bs-table-hover-bg: #1b2640;
-    --bs-table-hover-color: #ffffff;
+html[data-theme="dark"] .portal-page .text-dark,
+html[data-theme="dark"] .portal-modal .text-dark {
+    color: var(--text) !important;
 }
 
-[data-theme="dark"] .portal-table thead th {
-    background: #101727;
-    color: #94a3b8;
+html[data-theme="dark"] .portal-page .bg-light,
+html[data-theme="dark"] .portal-modal .bg-light {
+    background-color: var(--surface-soft) !important;
+    color: var(--text) !important;
 }
 
-[data-theme="dark"] .portal-filter-btn {
-    background: #141c2f;
-    border-color: #24304a;
-    color: #cbd5e1;
+html[data-theme="dark"] .portal-page .bg-white,
+html[data-theme="dark"] .portal-modal .bg-white {
+    background-color: var(--surface) !important;
+    color: var(--text) !important;
 }
 
-[data-theme="dark"] .portal-filter-btn.is-active {
+html[data-theme="dark"] .portal-page .border,
+html[data-theme="dark"] .portal-page .border-top,
+html[data-theme="dark"] .portal-page .border-bottom,
+html[data-theme="dark"] .portal-modal .border {
+    border-color: var(--line) !important;
+}
+
+html[data-theme="dark"] .portal-page .text-bg-light {
+    background-color: var(--surface-soft) !important;
+    color: var(--text) !important;
+    border-color: var(--line) !important;
+}
+
+html[data-theme="dark"] .portal-filter-btn.is-active {
     background: #0d6efd;
     border-color: #0d6efd;
     color: #ffffff;
 }
 
-[data-theme="dark"] .portal-club-cover {
-    background: linear-gradient(135deg, #1b2640 0%, #16304c 100%);
+html[data-theme="dark"] .portal-club-cover {
+    background: linear-gradient(135deg, #1b2438 0%, #183049 100%);
+}
+
+html[data-theme="dark"] .portal-club-cover .text-bg-light.text-success {
+    background-color: rgba(17, 19, 30, 0.88) !important;
+    color: var(--green) !important;
+    border: 1px solid rgba(98, 215, 167, 0.3);
+}
+
+/* Form tìm kiếm & Input trong trang Cổng Đăng ký */
+html[data-theme="dark"] .portal-page .form-control,
+html[data-theme="dark"] .portal-page .input-group-text,
+html[data-theme="dark"] .portal-modal .form-control,
+html[data-theme="dark"] .portal-modal .form-select {
+    background-color: var(--surface-soft) !important;
+    border-color: var(--line) !important;
+    color: var(--text) !important;
+}
+
+html[data-theme="dark"] .portal-page .form-control::placeholder,
+html[data-theme="dark"] .portal-modal .form-control::placeholder {
+    color: var(--text-faint);
+}
+
+html[data-theme="dark"] .portal-modal .form-control[readonly] {
+    background-color: var(--page) !important;
+    color: var(--text-soft) !important;
+}
+
+html[data-theme="dark"] .portal-modal .form-check-input {
+    background-color: var(--surface-soft);
+    border-color: var(--line);
+}
+
+/* Modal Bootstrap 5.3 ở chế độ Dark Mode */
+html[data-theme="dark"] .portal-modal .modal-content {
+    background-color: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--line) !important;
+}
+
+html[data-theme="dark"] .portal-modal .modal-footer {
+    background-color: var(--surface-soft) !important;
+    border-top-color: var(--line) !important;
+}
+
+html[data-theme="dark"] .portal-modal .text-secondary {
+    color: var(--text-soft) !important;
+}
+
+/* Phân trang Bootstrap 5 ở chế độ Dark Mode */
+html[data-theme="dark"] .portal-page .pagination .page-link {
+    background-color: var(--surface-soft);
+    border-color: var(--line);
+    color: var(--text);
+}
+
+html[data-theme="dark"] .portal-page .pagination .page-item.active .page-link {
+    background-color: #0d6efd;
+    border-color: #0d6efd;
+    color: #ffffff;
+}
+
+html[data-theme="dark"] .portal-page .pagination .page-item.disabled .page-link {
+    background-color: var(--page);
+    border-color: var(--line);
+    color: var(--text-faint);
+}
+
+/* Nút viền secondary ở Dark Mode dễ đọc hơn */
+html[data-theme="dark"] .portal-page .btn-outline-secondary,
+html[data-theme="dark"] .portal-modal .btn-outline-secondary {
+    color: var(--text-soft);
+    border-color: var(--line);
+}
+
+html[data-theme="dark"] .portal-page .btn-outline-secondary:hover,
+html[data-theme="dark"] .portal-modal .btn-outline-secondary:hover {
+    background-color: var(--surface-soft);
+    color: var(--text);
+}
+
+/* Badge nội bộ trên bảng dễ đọc ở Dark Mode */
+html[data-theme="dark"] .portal-page .badge.text-dark {
+    color: #11131e !important;
+}
+
+html[data-theme="dark"] .portal-page .badge.bg-opacity-25.text-dark {
+    color: #fde68a !important;
 }

@@ -3,11 +3,11 @@
 @section('title', 'Cổng Đăng ký Hoạt động & Sự kiện | UniClub')
 
 @push('styles')
-    <link href="{{ asset('css/portal.css') }}" rel="stylesheet">
+    <link href="{{ asset('css/portal.css') }}?v={{ filemtime(public_path('css/portal.css')) }}" rel="stylesheet">
 @endpush
 
 @section('content')
-    <div class="bg-light">
+    <div class="bg-light portal-page">
         <div class="portal-wrapper">
             {{-- Breadcrumb & Tiêu đề trang --}}
             <div class="mb-4">

@@ -6,7 +6,7 @@
 @endphp
 
 <div
-    class="modal fade"
+    class="modal fade portal-modal"
     id="clubApplyModal"
     tabindex="-1"
     aria-labelledby="clubApplyModalLabel"
