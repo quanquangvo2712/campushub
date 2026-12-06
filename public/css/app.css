@@ -2938,3 +2938,127 @@ html[data-theme='dark'] .flatpickr-day.flatpickr-disabled {
 .flatpickr-custom-input {
     cursor: pointer !important;
 }
+
+/* ========================================
+   CAMPUSHUB - QR PAGES DARK MODE
+======================================== */
+
+/* QR result */
+html[data-theme='dark'] .qr-result-card,
+html[data-theme='dark'] .qr-scanner-card {
+    color: var(--text);
+    background: var(--surface);
+}
+
+html[data-theme='dark'] .qr-result-page h1,
+html[data-theme='dark'] .qr-scanner-page h1,
+html[data-theme='dark'] .qr-result-page strong,
+html[data-theme='dark'] .qr-scanner-page label {
+    color: var(--text);
+}
+
+html[data-theme='dark'] .qr-result-details,
+html[data-theme='dark'] .qr-scanner-camera {
+    color: var(--text);
+    background: var(--surface-soft) !important;
+}
+
+html[data-theme='dark'] .qr-result-page .text-muted,
+html[data-theme='dark'] .qr-scanner-page .text-muted,
+html[data-theme='dark'] .qr-scanner-page .form-text {
+    color: var(--text-soft) !important;
+}
+
+html[data-theme='dark'] .qr-result-details .border-bottom {
+    border-color: var(--line) !important;
+}
+
+/* QR scanner input */
+html[data-theme='dark'] .qr-scanner-page .form-control {
+    color: var(--text);
+    border-color: var(--line);
+    background: var(--page);
+}
+
+html[data-theme='dark'] .qr-scanner-page .form-control::placeholder {
+    color: var(--text-faint);
+}
+
+html[data-theme='dark'] .qr-scanner-page .form-control:focus {
+    color: var(--text);
+    border-color: var(--blue);
+    background: var(--page);
+    box-shadow: 0 0 0 .2rem rgb(130 166 255 / 15%);
+}
+
+html[data-theme='dark'] .qr-scanner-page hr {
+    border-color: var(--line);
+    opacity: 1;
+}
+
+/* Attendance tables */
+html[data-theme='dark'] .attendance-page .table {
+    --bs-table-color: var(--text);
+    --bs-table-bg: var(--surface);
+    --bs-table-border-color: var(--line);
+    --bs-table-hover-color: var(--text);
+    --bs-table-hover-bg: var(--surface-soft);
+}
+
+html[data-theme='dark'] .attendance-page .table-light {
+    --bs-table-color: var(--text);
+    --bs-table-bg: var(--surface-soft);
+    --bs-table-border-color: var(--line);
+}
+
+html[data-theme='dark'] .attendance-page .table td,
+html[data-theme='dark'] .attendance-page .table th {
+    border-color: var(--line);
+}
+
+html[data-theme='dark'] .attendance-page .text-muted {
+    color: var(--text-soft) !important;
+}
+
+/* Attendance alerts */
+html[data-theme='dark'] .attendance-page .alert-success {
+    color: #9be4c2;
+    border-color: #285d48;
+    background: #1c362e;
+}
+
+html[data-theme='dark'] .attendance-page .alert-danger {
+    color: #ffb6bf;
+    border-color: #623640;
+    background: #442b32;
+}
+
+/* Keep QR image readable in both themes */
+.attendance-qr-placeholder {
+    background: #fff !important;
+}
+
+/* Fix nền trắng trang tự quét QR khi bật Dark Mode */
+html[data-theme='dark'] .qr-scanner-page .card,
+html[data-theme='dark'] .qr-scanner-page .qr-scanner-card {
+    background-color: var(--surface) !important;
+    color: var(--text) !important;
+    border-color: var(--line) !important;
+}
+
+/* Chỉnh màu chữ bên trong thẻ */
+html[data-theme='dark'] .qr-scanner-page .card h1,
+html[data-theme='dark'] .qr-scanner-page .card h2,
+html[data-theme='dark'] .qr-scanner-page .card p,
+html[data-theme='dark'] .qr-scanner-page .card label,
+html[data-theme='dark'] .qr-scanner-page .card strong,
+html[data-theme='dark'] .qr-scanner-page .card small {
+    color: var(--text) !important;
+}
+
+/* Chỉnh chữ phụ */
+html[data-theme='dark'] .qr-scanner-page .text-muted,
+html[data-theme='dark'] .qr-scanner-page .form-text {
+    color: var(--text-soft) !important;
+}
+

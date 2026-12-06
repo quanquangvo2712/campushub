@@ -3,8 +3,8 @@
 @section('title', 'Tự Quét QR Điểm danh | UniClub')
 
 @section('content')
-<div class="container py-4" style="max-width: 720px;">
-    <div class="card border-0 shadow-sm rounded-3">
+<div class="container py-4 qr-scanner-page" style="max-width: 720px;">
+    <div class="card border-0 shadow-sm rounded-3 qr-scanner-page">
         <div class="card-body p-4">
             <div class="mb-3">
                 <div class="eyebrow">UNICLUB <span>/</span> ĐIỂM DANH SINH VIÊN</div>
@@ -14,7 +14,7 @@
                 </p>
             </div>
 
-            <div class="bg-light rounded-3 p-3 mb-3 text-center">
+            <div class="bg-light rounded-3 p-3 mb-3 text-center qr-scanner-camera">
                 <div id="qr-reader" style="max-width: 420px; margin: 0 auto;"></div>
                 <div id="qr-scanner-status" class="small text-muted mt-2" role="status" aria-live="polite">
                     Đang khởi tạo camera...
