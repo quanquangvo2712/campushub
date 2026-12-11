@@ -121,6 +121,9 @@ Route::middleware('auth')->group(function () {
     Route::post('diem-danh/qr/{id}/{token}/xac-nhan', [SuKienController::class, 'confirmQrCheckIn'])->whereNumber('id')->name('sukien.qr.confirm');
     Route::get('diem-danh/qr/{id}/{token}', [SuKienController::class, 'qrCheckIn'])->whereNumber('id')->name('sukien.qr.checkin');
     Route::get('tu-quet-qr', [SuKienController::class, 'qrScanner'])->name('qr.scanner');
+    Route::post('tu-quet-qr/tra-cuu-ma', [SuKienController::class, 'resolveQrCode'])
+        ->middleware('throttle:30,1')
+        ->name('qr.resolve-code');
     Route::get('sukien/{id}', [SuKienController::class, 'show'])->whereNumber('id')->name('sukien.show');
     Route::resource('sukien', SuKienController::class)->except('show');
 });

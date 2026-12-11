@@ -53,8 +53,8 @@
 
         <section class="attendance-main-grid" aria-label="Mã QR điểm danh">
             <div class="attendance-qr-card">
-                <div class="attendance-qr-placeholder p-2 bg-white" style="justify-items: center;">
-                    <div id="event-qr-code" aria-label="Mã QR điểm danh sự kiện"></div>
+                <div class="attendance-qr-placeholder p-3 bg-white" style="width: 190px; height: 190px; flex-basis: 190px; justify-items: center;">
+                    <div id="event-qr-code" class="bg-white p-1" aria-label="Mã QR điểm danh sự kiện"></div>
                     <span class="attendance-qr-corner attendance-qr-corner-top-left"></span>
                     <span class="attendance-qr-corner attendance-qr-corner-top-right"></span>
                     <span class="attendance-qr-corner attendance-qr-corner-bottom-left"></span>
@@ -69,9 +69,18 @@
                             Mã QR đã sẵn sàng. Nhấn <strong>Mở điểm danh</strong> để bắt đầu tiếp nhận lượt quét QR từ người tham gia.
                         @endif
                     </p>
+                    @if (! empty($backupCode))
+                        <div class="d-inline-flex align-items-center gap-2 px-2 py-1 mb-2 rounded border" style="background: var(--surface-soft); font-size: 10px;">
+                            <span class="text-muted">Mã dự phòng:</span>
+                            <strong id="attendance-backup-code" style="letter-spacing: 1px; color: var(--blue);">{{ $backupCode }}</strong>
+                        </div>
+                    @endif
                     <div class="d-flex flex-wrap gap-2">
                         <button class="secondary-button" type="button" id="btn-copy-qr-url" data-url="{{ $qrUrl }}">
                             Sao chép link QR
+                        </button>
+                        <button class="secondary-button" type="button" id="btn-download-qr-png">
+                            Tải ảnh QR
                         </button>
                         <form method="POST" action="{{ route('sukien.attendance.regenerate', $suKien->MaSuKien) }}" class="d-inline"
                               onsubmit="return confirm('Tạo lại mã QR mới sẽ làm mã QR cũ hết hiệu lực. Bạn chắc chắn chứ?');">
@@ -223,11 +232,43 @@ document.addEventListener('DOMContentLoaded', function () {
     if (qrContainer && typeof QRCode !== 'undefined') {
         new QRCode(qrContainer, {
             text: qrUrl,
-            width: 156,
-            height: 156,
+            width: 148,
+            height: 148,
             colorDark: '#0f172a',
             colorLight: '#ffffff',
             correctLevel: QRCode.CorrectLevel.M
+        });
+    }
+
+    const downloadBtn = document.getElementById('btn-download-qr-png');
+    if (downloadBtn && qrContainer) {
+        downloadBtn.addEventListener('click', function () {
+            const sourceCanvas = qrContainer.querySelector('canvas');
+            const sourceImg = qrContainer.querySelector('img');
+            const exportCanvas = document.createElement('canvas');
+            const size = 360;
+            const pad = 40;
+            exportCanvas.width = size;
+            exportCanvas.height = size;
+            const ctx = exportCanvas.getContext('2d');
+            if (!ctx) return;
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, size, size);
+            ctx.imageSmoothingEnabled = false;
+
+            if (sourceCanvas) {
+                ctx.drawImage(sourceCanvas, pad, pad, size - pad * 2, size - pad * 2);
+            } else if (sourceImg && sourceImg.complete) {
+                ctx.drawImage(sourceImg, pad, pad, size - pad * 2, size - pad * 2);
+            } else {
+                return;
+            }
+
+            const link = document.createElement('a');
+            link.href = exportCanvas.toDataURL('image/png');
+            link.download = 'qr-su-kien-{{ $suKien->MaSuKien }}.png';
+            link.click();
         });
     }
 

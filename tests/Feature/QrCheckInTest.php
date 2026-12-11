@@ -11,6 +11,7 @@ use App\Models\DangKy;
 use App\Models\NguoiDung;
 use App\Models\SuKien;
 use App\Models\ThanhVienCLB;
+use App\Services\SuKienService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -290,5 +291,89 @@ class QrCheckInTest extends TestCase
 
         $this->get(route('sukien.qr.checkin', [$event->MaSuKien, 'test-secret-token']))
             ->assertRedirect(route('login'));
+    }
+
+    public function test_backup_code_and_qr_url_resolve_via_scanner_and_invalidate_on_regenerate(): void
+    {
+        ['manager' => $manager, 'event' => $event] = $this->createManagedEvent();
+        $student = $this->createUser('sv_otp', '22520030', 'otp@uit.edu.vn');
+
+        DangKy::create([
+            'MaNguoiDung' => $student->MaNguoiDung,
+            'MaSuKien' => $event->MaSuKien,
+            'TrangThai' => TrangThaiDangKy::DA_XAC_NHAN,
+            'NgayDangKy' => now(),
+        ]);
+
+        $this->actingAs($manager)->get(route('sukien.attendance', $event->MaSuKien))->assertOk();
+        $this->actingAs($manager)->post(route('sukien.attendance.toggle', $event->MaSuKien));
+        $event->refresh();
+
+        $service = app(SuKienService::class);
+        $rawBackupCode = $service->getBackupCheckInCode($event);
+        $formattedCode = $service->formatBackupCode($rawBackupCode);
+        $this->assertNotNull($rawBackupCode);
+        $this->assertSame(6, strlen($rawBackupCode));
+
+        $this->actingAs($manager)
+            ->get(route('sukien.attendance', $event->MaSuKien))
+            ->assertOk()
+            ->assertSee((string) $formattedCode);
+
+        $this->actingAs($manager)
+            ->getJson(route('sukien.attendance.data', $event->MaSuKien))
+            ->assertOk()
+            ->assertJsonPath('backupCode', $formattedCode);
+
+        $this->actingAs($student)
+            ->get(route('qr.scanner'))
+            ->assertOk()
+            ->assertSee('Khung Quét Camera Trực Quan')
+            ->assertSee('Lịch sử điểm danh sự kiện')
+            ->assertViewHas('scannerStats', function (array $stats): bool {
+                return $stats['openSessionsCount'] === 1;
+            })
+            ->assertViewHas('featuredOpenEvent', function (?SuKien $featured) use ($event): bool {
+                return $featured !== null && $featured->MaSuKien === $event->MaSuKien;
+            });
+
+        // Giải mã qua OTP 6 ký tự (có dấu gạch ngang hoặc chữ thường)
+        $this->actingAs($student)
+            ->postJson(route('qr.resolve-code'), ['code' => strtolower((string) $formattedCode)])
+            ->assertOk()
+            ->assertJsonPath('status', 'found')
+            ->assertJsonPath('previewUrl', route('sukien.qr.preview', [$event->MaSuKien, $event->QRCheckInSecret]));
+
+        // Giải mã qua URL từ host khác (localhost vs 127.0.0.1)
+        $this->actingAs($student)
+            ->postJson(route('qr.resolve-code'), [
+                'code' => 'http://127.0.0.1:8000/diem-danh/qr/'.$event->MaSuKien.'/'.$event->QRCheckInSecret,
+            ])
+            ->assertOk()
+            ->assertJsonPath('status', 'found');
+
+        // Mã sai -> 404
+        $this->actingAs($student)
+            ->postJson(route('qr.resolve-code'), ['code' => 'ZZZZZZ'])
+            ->assertNotFound()
+            ->assertJsonPath('status', 'not_found');
+
+        // Tạo lại QR -> mã dự phòng cũ không còn hiệu lực
+        $this->actingAs($manager)
+            ->post(route('sukien.attendance.regenerate', $event->MaSuKien))
+            ->assertRedirect(route('sukien.attendance', $event->MaSuKien));
+
+        $event->refresh();
+        $newCode = $service->getBackupCheckInCode($event);
+        $this->assertNotSame($rawBackupCode, $newCode);
+
+        $this->actingAs($student)
+            ->postJson(route('qr.resolve-code'), ['code' => $rawBackupCode])
+            ->assertNotFound();
+
+        $this->actingAs($student)
+            ->postJson(route('qr.resolve-code'), ['code' => $newCode])
+            ->assertOk()
+            ->assertJsonPath('status', 'found');
     }
 }
