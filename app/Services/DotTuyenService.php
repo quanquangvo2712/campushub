@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\CauLacBoTrangThai;
 use App\Enums\DonUngTrangThai;
 use App\Enums\DotTuyenTrangThai;
 use App\Enums\NguoiDungVaiTro;
@@ -168,7 +169,7 @@ class DotTuyenService
     }
 
     /**
-     * @return array{club: CauLacBo, campaign: DotTuyenThanhVien, departments: \Illuminate\Database\Eloquent\Collection<int, Ban>}
+     * @return array{club: CauLacBo, campaign: DotTuyenThanhVien, departments: Collection<int, Ban>}
      */
     public function getEditData(int $clubId, int $campaignId, NguoiDung $user): array
     {
@@ -395,7 +396,13 @@ class DotTuyenService
         $campaign = DotTuyenThanhVien::query()
             ->with(['cauLacBo', 'viTriTuyens.ban'])
             ->findOrFail($campaignId);
-        $isOpen = ! $campaign->LaBanNhap && (
+        $isClubBlocked = in_array($campaign->cauLacBo?->TrangThai, [
+            CauLacBoTrangThai::CHO_DUYET,
+            CauLacBoTrangThai::TU_CHOI,
+            CauLacBoTrangThai::BI_KHOA,
+            CauLacBoTrangThai::NGUNG_HOAT_DONG,
+        ], true);
+        $isOpen = ! $isClubBlocked && ! $campaign->LaBanNhap && (
             $campaign->TrangThai === DotTuyenTrangThai::DANG_TUYEN
             || ($campaign->NgayBatDau?->lte(now()) && $campaign->NgayKetThuc?->gt(now()))
         );
@@ -427,7 +434,14 @@ class DotTuyenService
         ?string $motivation,
         ?UploadedFile $resume,
     ): DonUngTuyen {
-        $isOpen = ! $campaign->LaBanNhap && (
+        $campaign->loadMissing('cauLacBo');
+        $isClubBlocked = in_array($campaign->cauLacBo?->TrangThai, [
+            CauLacBoTrangThai::CHO_DUYET,
+            CauLacBoTrangThai::TU_CHOI,
+            CauLacBoTrangThai::BI_KHOA,
+            CauLacBoTrangThai::NGUNG_HOAT_DONG,
+        ], true);
+        $isOpen = ! $isClubBlocked && ! $campaign->LaBanNhap && (
             $campaign->TrangThai === DotTuyenTrangThai::DANG_TUYEN
             || ($campaign->NgayBatDau?->lte(now()) && $campaign->NgayKetThuc?->gt(now()))
         );

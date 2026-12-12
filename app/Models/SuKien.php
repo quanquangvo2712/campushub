@@ -2,16 +2,20 @@
 
 namespace App\Models;
 
+use App\Enums\SuKienKiemDuyet;
 use App\Enums\SuKienLoai;
 use App\Enums\SuKienPhanLoaiNoiBo;
 use App\Enums\SuKienTrangThai;
 use App\Traits\NormalizesStorageUrls;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SuKien extends Model
 {
     use NormalizesStorageUrls;
+
     protected $table = 'su_kiens';
 
     protected $primaryKey = 'MaSuKien';
@@ -33,7 +37,18 @@ class SuKien extends Model
         'DaDanhDau',
         'QRCheckInSecret',
         'TrangThaiCheckIn',
+        'TrangThaiKiemDuyet',
+        'LyDoKiemDuyet',
+        'MaNguoiKiemDuyet',
+        'NgayKiemDuyet',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $suKien): void {
+            $suKien->TrangThaiKiemDuyet ??= SuKienKiemDuyet::DA_DUYET;
+        });
+    }
 
     protected function casts(): array
     {
@@ -41,14 +56,17 @@ class SuKien extends Model
             'SoLuongToiDa' => 'integer',
             'MaCLB' => 'integer',
             'MaDanhMucSuKien' => 'integer',
+            'MaNguoiKiemDuyet' => 'integer',
             'ThoiGianMoDangKy' => 'datetime',
             'ThoiGianDongDangKy' => 'datetime',
             'ThoiGianBatDau' => 'datetime',
             'ThoiGianKetThuc' => 'datetime',
+            'NgayKiemDuyet' => 'datetime',
             'DaDanhDau' => 'boolean',
             'TrangThaiCheckIn' => 'boolean',
             'LoaiSuKien' => SuKienLoai::class,
             'PhanLoaiNoiBo' => SuKienPhanLoaiNoiBo::class,
+            'TrangThaiKiemDuyet' => SuKienKiemDuyet::class,
         ];
     }
 
@@ -86,12 +104,22 @@ class SuKien extends Model
         })->withoutObjectCaching();
     }
 
-    public function cauLacBo(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    public function cauLacBo(): BelongsTo
     {
         return $this->belongsTo(CauLacBo::class, 'MaCLB', 'MaCLB');
     }
 
-    public function dangKies(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function danhMuc(): BelongsTo
+    {
+        return $this->belongsTo(DanhMucSuKien::class, 'MaDanhMucSuKien', 'MaDanhMucSuKien');
+    }
+
+    public function nguoiKiemDuyet(): BelongsTo
+    {
+        return $this->belongsTo(NguoiDung::class, 'MaNguoiKiemDuyet', 'MaNguoiDung');
+    }
+
+    public function dangKies(): HasMany
     {
         return $this->hasMany(DangKy::class, 'MaSuKien', 'MaSuKien');
     }
