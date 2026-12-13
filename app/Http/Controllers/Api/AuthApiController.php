@@ -2,15 +2,12 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Enums\NguoiDungTrangThai;
-use App\Enums\NguoiDungVaiTro;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AuthLoginRequest;
 use App\Http\Requests\AuthRegisterRequest;
 use App\Http\Requests\ResendRegistrationOtpRequest;
 use App\Http\Requests\VerifyRegistrationOtpRequest;
 use App\Http\Resources\NguoiDungResource;
-use App\Models\NguoiDung;
 use App\Services\AuthService;
 use App\Services\RegistrationOtpService;
 use Illuminate\Auth\AuthenticationException;
@@ -88,10 +85,12 @@ class AuthApiController extends Controller
 
         $request->session()->regenerate();
 
+        $defaultRedirect = $user->isAdmin() ? $user->defaultAdminRoute() : route('home');
+
         return response()->json([
             'message' => 'Đăng nhập thành công.',
             'user' => new NguoiDungResource($user),
-            'redirect' => route('home'),
+            'redirect' => redirect()->intended($defaultRedirect)->getTargetUrl(),
         ]);
     }
 

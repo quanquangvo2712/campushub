@@ -90,6 +90,7 @@ class SuKienController extends Controller
         return response()->json([
             'isOpen' => (bool) $data['suKien']->TrangThaiCheckIn,
             'qrUrl' => $data['qrUrl'],
+            'backupCode' => $data['backupCode'],
             'stats' => $data['stats'],
             'checkedInList' => $data['checkedInList']->map(fn ($dk) => [
                 'id' => $dk->MaDangKy,
@@ -243,9 +244,14 @@ class SuKienController extends Controller
                     'id' => $dangKy->MaDangKy,
                     'tenSuKien' => $event->TenSuKien,
                     'clb' => $event->cauLacBo?->TenCLB ?? 'Sự kiện chung',
+                    'clubCode' => $event->MaCLB ? 'CLB-'.str_pad((string) $event->MaCLB, 4, '0', STR_PAD_LEFT) : null,
                     'diaDiem' => $event->DiaDiem ?: 'Chưa cập nhật',
+                    'loaiSuKien' => $event->LoaiSuKien?->label() ?? 'Sự kiện',
                     'thoiGianCheckIn' => $dangKy->ThoiGianCheckIn?->format('H:i:s d/m/Y') ?? '—',
+                    'checkInTime' => $dangKy->ThoiGianCheckIn?->format('H:i:s') ?? '—',
+                    'checkInDate' => $dangKy->ThoiGianCheckIn?->format('d/m/Y') ?? '—',
                     'phuongThuc' => $dangKy->PhuongThucCheckIn === 'MANUAL' ? 'Thủ công' : 'Tự quét QR',
+                    'methodCode' => $dangKy->PhuongThucCheckIn ?? 'QR_SELF',
                     'eventUrl' => route('sukien.show', $event->MaSuKien),
                 ] : null,
             ]);
@@ -256,13 +262,35 @@ class SuKienController extends Controller
 
     public function qrScanner(Request $request)
     {
-        $user = $request->user();
-        $attendanceHistory = $user instanceof NguoiDung
-            ? $this->suKienService->getUserAttendanceHistory($user)
-            : collect();
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
 
-        return view('sukien.qr_scanner', [
-            'attendanceHistory' => $attendanceHistory,
+        return view('sukien.qr_scanner', $this->suKienService->getQrScannerData($user));
+    }
+
+    public function resolveQrCode(Request $request)
+    {
+        $user = $request->user();
+        if (! $user instanceof NguoiDung) {
+            return response()->json([
+                'status' => 'unauthenticated',
+                'message' => 'Vui lòng đăng nhập bằng tài khoản sinh viên để điểm danh.',
+            ], 403);
+        }
+
+        $code = (string) $request->input('code', '');
+        $resolved = $this->suKienService->resolveQrInput($code);
+
+        if ($resolved === null) {
+            return response()->json([
+                'status' => 'not_found',
+                'message' => 'Mã Token / đường dẫn QR không hợp lệ hoặc không thuộc sự kiện nào trên hệ thống.',
+            ], 404);
+        }
+
+        return response()->json([
+            'status' => 'found',
+            'previewUrl' => $resolved['previewUrl'],
+            'eventId' => $resolved['eventId'],
         ]);
     }
 

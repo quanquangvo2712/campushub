@@ -54,8 +54,8 @@ class GoogleAuthController extends Controller
 
         // Chưa có → lưu session
         $request->session()->put(self::SESSION_KEY, [
-            'HoTen'  => $googleUser->getName() ?? $googleUser->getNickname() ?? 'Người dùng Google',
-            'Email'  => $email,
+            'HoTen' => $googleUser->getName() ?? $googleUser->getNickname() ?? 'Người dùng Google',
+            'Email' => $email,
             'avatar' => $googleUser->getAvatar(),
         ]);
 
@@ -88,6 +88,6 @@ class GoogleAuthController extends Controller
         Auth::guard('web')->login($user, true);
 
         return redirect()->route('home')
-            ->with('status', 'Hoàn tất đăng ký bằng Google. Chào mừng bạn đến UniClub!');
+            ->with('status', 'Hoàn tất đăng ký bằng Google. Chào mừng bạn đến UIT Club!');
     }
 }

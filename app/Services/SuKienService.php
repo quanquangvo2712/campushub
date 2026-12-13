@@ -2,12 +2,16 @@
 
 namespace App\Services;
 
+use App\Enums\NguoiDungVaiTro;
+use App\Enums\SuKienKiemDuyet;
 use App\Enums\SuKienLoai;
 use App\Enums\SuKienTrangThai;
+use App\Enums\ThanhVienTrangThai;
 use App\Enums\TrangThaiDangKy;
 use App\Models\DangKy;
 use App\Models\NguoiDung;
 use App\Models\SuKien;
+use App\Models\ThanhVienCLB;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -55,7 +59,7 @@ class SuKienService
         $statusFilter = $selectedStatus?->value;
         $now = now();
 
-        $query = (clone $scopeQuery)->latest('created_at')->latest('MaSuKien');
+        $query = (clone $scopeQuery)->with(['cauLacBo', 'danhMuc'])->latest('created_at')->latest('MaSuKien');
 
         if ($starredOnly) {
             $query->where('DaDanhDau', true);
@@ -287,11 +291,47 @@ class SuKienService
     }
 
     /**
+     * Tạo mã dự phòng 6 ký tự (không gây nhầm lẫn 0/O, 1/I/L) gắn liền với QRCheckInSecret hiện tại.
+     */
+    public function getBackupCheckInCode(SuKien $event): ?string
+    {
+        if (empty($event->QRCheckInSecret)) {
+            return null;
+        }
+
+        $alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+        $alphabetLen = strlen($alphabet);
+        $digest = hash_hmac(
+            'sha256',
+            $event->MaSuKien.'|'.$event->QRCheckInSecret,
+            (string) config('app.key'),
+            true,
+        );
+
+        $code = '';
+        for ($i = 0; $i < 6; $i++) {
+            $code .= $alphabet[ord($digest[$i]) % $alphabetLen];
+        }
+
+        return $code;
+    }
+
+    public function formatBackupCode(?string $code): ?string
+    {
+        if ($code === null || strlen($code) !== 6) {
+            return $code;
+        }
+
+        return substr($code, 0, 2).'-'.substr($code, 2, 4);
+    }
+
+    /**
      * Lấy toàn bộ dữ liệu thống kê, mã QR và danh sách điểm danh của sự kiện.
      *
      * @return array{
      *     suKien: SuKien,
      *     qrUrl: string,
+     *     backupCode: ?string,
      *     stats: array{checkedIn: int, qrSelf: int, manual: int, totalRegistered: int},
      *     checkedInList: Collection<int, DangKy>,
      *     pendingList: Collection<int, DangKy>
@@ -332,6 +372,7 @@ class SuKienService
                 'id' => $event->MaSuKien,
                 'token' => $event->QRCheckInSecret,
             ]),
+            'backupCode' => $this->formatBackupCode($this->getBackupCheckInCode($event)),
             'stats' => [
                 'checkedIn' => $checkedInList->count(),
                 'qrSelf' => $qrSelfCount,
@@ -384,6 +425,189 @@ class SuKienService
     }
 
     /**
+     * Tổng hợp dữ liệu cho màn hình Tự Quét QR Điểm danh của sinh viên.
+     *
+     * @return array{
+     *     attendanceHistory: Collection<int, DangKy>,
+     *     scannerStats: array{
+     *         checkedInCount: int,
+     *         qrSelfCount: int,
+     *         manualCount: int,
+     *         totalRegisteredCount: int,
+     *         attendanceRate: int,
+     *         openSessionsCount: int
+     *     },
+     *     featuredOpenEvent: ?SuKien
+     * }
+     */
+    public function getQrScannerData(?NguoiDung $user): array
+    {
+        $attendanceHistory = $user instanceof NguoiDung
+            ? $this->getUserAttendanceHistory($user)
+            : collect();
+
+        $checkedInCount = $attendanceHistory->count();
+        $qrSelfCount = $attendanceHistory
+            ->filter(fn (DangKy $dk): bool => $dk->PhuongThucCheckIn !== 'MANUAL')
+            ->count();
+        $manualCount = $attendanceHistory
+            ->filter(fn (DangKy $dk): bool => $dk->PhuongThucCheckIn === 'MANUAL')
+            ->count();
+
+        $totalRegisteredCount = $user instanceof NguoiDung
+            ? DangKy::query()
+                ->where('MaNguoiDung', $user->MaNguoiDung)
+                ->where(function (Builder $query): void {
+                    $query->whereNull('TrangThai')
+                        ->orWhere('TrangThai', '!=', TrangThaiDangKy::HUY_DANG_KY->value);
+                })
+                ->count()
+            : 0;
+
+        $attendanceRate = $totalRegisteredCount > 0
+            ? min(100, (int) round(($checkedInCount / $totalRegisteredCount) * 100))
+            : 0;
+
+        $openEventsQuery = SuKien::query()
+            ->with('cauLacBo')
+            ->where('TrangThaiCheckIn', true)
+            ->where('TrangThaiKiemDuyet', SuKienKiemDuyet::DA_DUYET->value);
+
+        if (! ($user instanceof NguoiDung && $user->VaiTro === NguoiDungVaiTro::ADMIN)) {
+            $activeClubIds = $user instanceof NguoiDung
+                ? ThanhVienCLB::query()
+                    ->where('MaNguoiDung', $user->MaNguoiDung)
+                    ->where('TrangThai', ThanhVienTrangThai::DANG_HOAT_DONG->value)
+                    ->pluck('MaCLB')
+                    ->map(fn ($id): int => (int) $id)
+                    ->unique()
+                    ->values()
+                    ->all()
+                : [];
+
+            $openEventsQuery->where(function (Builder $query) use ($activeClubIds): void {
+                $query->where('LoaiSuKien', SuKienLoai::CONG_KHAI->value);
+
+                if ($activeClubIds !== []) {
+                    $query->orWhere(function (Builder $sub) use ($activeClubIds): void {
+                        $sub->where('LoaiSuKien', SuKienLoai::NOI_BO->value)
+                            ->whereIn('MaCLB', $activeClubIds);
+                    });
+                }
+            });
+        }
+
+        $openEvents = $openEventsQuery
+            ->orderByDesc('updated_at')
+            ->orderBy('ThoiGianBatDau')
+            ->get();
+
+        $featuredOpenEvent = null;
+        if ($user instanceof NguoiDung && $openEvents->isNotEmpty()) {
+            $pendingEventIds = DangKy::query()
+                ->where('MaNguoiDung', $user->MaNguoiDung)
+                ->whereIn('MaSuKien', $openEvents->pluck('MaSuKien'))
+                ->where(function (Builder $query): void {
+                    $query->whereNull('TrangThai')
+                        ->orWhereNotIn('TrangThai', [
+                            TrangThaiDangKy::HUY_DANG_KY->value,
+                            TrangThaiDangKy::DA_CHECK_IN->value,
+                        ]);
+                })
+                ->pluck('MaSuKien')
+                ->all();
+
+            $featuredOpenEvent = $openEvents->first(
+                fn (SuKien $event): bool => in_array($event->MaSuKien, $pendingEventIds, true),
+            );
+        }
+
+        $featuredOpenEvent ??= $openEvents->first();
+
+        return [
+            'attendanceHistory' => $attendanceHistory,
+            'scannerStats' => [
+                'checkedInCount' => $checkedInCount,
+                'qrSelfCount' => $qrSelfCount,
+                'manualCount' => $manualCount,
+                'totalRegisteredCount' => $totalRegisteredCount,
+                'attendanceRate' => $attendanceRate,
+                'openSessionsCount' => $openEvents->count(),
+            ],
+            'featuredOpenEvent' => $featuredOpenEvent,
+        ];
+    }
+
+    /**
+     * Phân giải mã 6 ký tự, token bí mật hoặc đường dẫn QR thành URL xem trước xác nhận.
+     *
+     * @return ?array{eventId: int, token: string, previewUrl: string}
+     */
+    public function resolveQrInput(string $rawInput): ?array
+    {
+        $trimmed = trim($rawInput);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        // 1. Hỗ trợ URL đầy đủ hoặc đường dẫn tương đối /diem-danh/qr/{id}/{token}
+        if (preg_match('#/diem-danh/qr/(\d+)/([^/?\#\s]+)#', $trimmed, $matches) === 1) {
+            $eventId = (int) $matches[1];
+            $token = urldecode($matches[2]);
+            $event = SuKien::query()->find($eventId);
+
+            if ($event !== null) {
+                return [
+                    'eventId' => $event->MaSuKien,
+                    'token' => $token,
+                    'previewUrl' => route('sukien.qr.preview', [$event->MaSuKien, $token]),
+                ];
+            }
+
+            return null;
+        }
+
+        // 2. Hỗ trợ nhập trực tiếp chuỗi QRCheckInSecret đầy đủ
+        if (strlen($trimmed) >= 16) {
+            $eventBySecret = SuKien::query()
+                ->where('QRCheckInSecret', $trimmed)
+                ->first();
+
+            if ($eventBySecret !== null) {
+                return [
+                    'eventId' => $eventBySecret->MaSuKien,
+                    'token' => (string) $eventBySecret->QRCheckInSecret,
+                    'previewUrl' => route('sukien.qr.preview', [$eventBySecret->MaSuKien, $eventBySecret->QRCheckInSecret]),
+                ];
+            }
+        }
+
+        // 3. Hỗ trợ mã Token/OTP dự phòng 6 ký tự (loại bỏ dấu gạch ngang & khoảng trắng)
+        $normalizedCode = preg_replace('/[^A-Z0-9]/', '', Str::upper($trimmed)) ?? '';
+        if (strlen($normalizedCode) === 6) {
+            $candidates = SuKien::query()
+                ->whereNotNull('QRCheckInSecret')
+                ->where('QRCheckInSecret', '!=', '')
+                ->orderByDesc('TrangThaiCheckIn')
+                ->orderByDesc('MaSuKien')
+                ->get();
+
+            foreach ($candidates as $candidate) {
+                $expectedCode = $this->getBackupCheckInCode($candidate);
+                if ($expectedCode !== null && hash_equals($expectedCode, $normalizedCode)) {
+                    return [
+                        'eventId' => $candidate->MaSuKien,
+                        'token' => (string) $candidate->QRCheckInSecret,
+                        'previewUrl' => route('sukien.qr.preview', [$candidate->MaSuKien, $candidate->QRCheckInSecret]),
+                    ];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Kiểm tra mã QR và lấy thông tin sự kiện cùng thông tin cá nhân để hiển thị form xác nhận.
      *
      * @return array{
@@ -403,6 +627,16 @@ class SuKienService
             return [
                 'status' => 'invalid_token',
                 'message' => 'Mã QR không hợp lệ hoặc đã được làm mới. Vui lòng quét lại mã QR hiện tại trên màn hình.',
+                'event' => $event,
+                'user' => $user,
+                'token' => $token,
+            ];
+        }
+
+        if ($event->TrangThaiKiemDuyet !== SuKienKiemDuyet::DA_DUYET) {
+            return [
+                'status' => 'session_closed',
+                'message' => 'Sự kiện này hiện đang chờ kiểm duyệt, đã bị ẩn hoặc đã hủy bởi Quản trị viên.',
                 'event' => $event,
                 'user' => $user,
                 'token' => $token,
@@ -466,6 +700,14 @@ class SuKienService
             return [
                 'status' => 'invalid_token',
                 'message' => 'Mã QR không hợp lệ hoặc đã được làm mới. Vui lòng quét lại mã QR hiện tại trên màn hình.',
+                'event' => $event,
+            ];
+        }
+
+        if ($event->TrangThaiKiemDuyet !== SuKienKiemDuyet::DA_DUYET) {
+            return [
+                'status' => 'session_closed',
+                'message' => 'Sự kiện này hiện đang chờ kiểm duyệt, đã bị ẩn hoặc đã hủy bởi Quản trị viên.',
                 'event' => $event,
             ];
         }
