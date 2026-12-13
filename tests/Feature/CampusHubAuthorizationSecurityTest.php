@@ -182,6 +182,10 @@ class CampusHubAuthorizationSecurityTest extends TestCase
         $this->get(route('qr.scanner'))->assertRedirect(route('login'));
         $this->post(route('portal.events.register', $this->clubEvent->MaSuKien), [])->assertRedirect(route('login'));
         $this->post(route('dot-tuyen.apply', $this->campaign->MaDotTuyen), [])->assertRedirect(route('login'));
+
+        // BUG-05: Chặn truy cập leo thang thư mục (Path Traversal) trên route /storage/{path}
+        $this->get('/storage/..%2F..%2F.env')->assertNotFound();
+        $this->get('/storage/../../composer.json')->assertNotFound();
     }
 
     public function test_student_is_forbidden_from_club_manager_routes(): void

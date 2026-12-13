@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\NguoiDungVaiTro;
 use App\Http\Requests\BulkSuKienRequest;
 use App\Http\Requests\ConfirmQrCheckInRequest;
 use App\Http\Requests\SuKienRequest;
 use App\Models\NguoiDung;
+use App\Models\SuKien;
 use App\Services\CauLacBoService;
 use App\Services\SuKienService;
 use Illuminate\Http\Request;
@@ -52,9 +54,7 @@ class SuKienController extends Controller
     {
         $clubId = $request->integer('ma_clb') ?: null;
         $user = $request->user() instanceof NguoiDung ? $request->user() : null;
-        if ($clubId !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $clubId)) {
-            abort(403, 'Bạn không có quyền tạo sự kiện cho câu lạc bộ này.');
-        }
+        $this->authorizeEventManagement($user, $clubId, 'Bạn không có quyền tạo sự kiện cho câu lạc bộ này.');
 
         return view('sukien.create');
     }
@@ -70,9 +70,7 @@ class SuKienController extends Controller
     {
         $event = $this->suKienService->getById($id);
         $user = $request->user() instanceof NguoiDung ? $request->user() : null;
-        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
-            abort(403, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
-        }
+        $this->authorizeEventManagement($user, $event->MaCLB, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
 
         return view('sukien.attendance', $this->suKienService->getAttendanceData($id));
     }
@@ -81,9 +79,7 @@ class SuKienController extends Controller
     {
         $event = $this->suKienService->getById($id);
         $user = $request->user() instanceof NguoiDung ? $request->user() : null;
-        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
-            abort(403, 'Bạn không có quyền xem dữ liệu điểm danh sự kiện của câu lạc bộ này.');
-        }
+        $this->authorizeEventManagement($user, $event->MaCLB, 'Bạn không có quyền xem dữ liệu điểm danh sự kiện của câu lạc bộ này.');
 
         $data = $this->suKienService->getAttendanceData($id);
 
@@ -115,9 +111,7 @@ class SuKienController extends Controller
     {
         $event = $this->suKienService->getById($id);
         $user = $request->user() instanceof NguoiDung ? $request->user() : null;
-        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
-            abort(403, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
-        }
+        $this->authorizeEventManagement($user, $event->MaCLB, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
 
         $updated = $this->suKienService->toggleCheckIn($id);
         $msg = $updated->TrangThaiCheckIn
@@ -131,9 +125,7 @@ class SuKienController extends Controller
     {
         $event = $this->suKienService->getById($id);
         $user = $request->user() instanceof NguoiDung ? $request->user() : null;
-        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
-            abort(403, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
-        }
+        $this->authorizeEventManagement($user, $event->MaCLB, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
 
         $this->suKienService->regenerateQrToken($id);
 
@@ -145,9 +137,7 @@ class SuKienController extends Controller
     {
         $event = $this->suKienService->getById($id);
         $user = $request->user() instanceof NguoiDung ? $request->user() : null;
-        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
-            abort(403, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
-        }
+        $this->authorizeEventManagement($user, $event->MaCLB, 'Bạn không có quyền quản lý điểm danh sự kiện của câu lạc bộ này.');
 
         $this->suKienService->manualCheckIn($id, $maDangKy);
 
@@ -301,9 +291,7 @@ class SuKienController extends Controller
     {
         $clubId = $request->integer('MaCLB') ?: null;
         $user = $request->user() instanceof NguoiDung ? $request->user() : null;
-        if ($clubId !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $clubId)) {
-            abort(403, 'Bạn không có quyền tạo sự kiện cho câu lạc bộ này.');
-        }
+        $this->authorizeEventManagement($user, $clubId, 'Bạn không có quyền tạo sự kiện cho câu lạc bộ này.');
 
         $event = $this->suKienService->create($request->validated());
 
@@ -318,9 +306,7 @@ class SuKienController extends Controller
     {
         $event = $this->suKienService->getById($id);
         $user = $request->user() instanceof NguoiDung ? $request->user() : null;
-        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
-            abort(403, 'Bạn không có quyền chỉnh sửa sự kiện của câu lạc bộ này.');
-        }
+        $this->authorizeEventManagement($user, $event->MaCLB, 'Bạn không có quyền chỉnh sửa sự kiện của câu lạc bộ này.');
 
         return view('sukien.edit', $this->suKienService->getEditData($id));
     }
@@ -332,13 +318,13 @@ class SuKienController extends Controller
     {
         $event = $this->suKienService->getById($id);
         $user = $request->user() instanceof NguoiDung ? $request->user() : null;
-        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
-            abort(403, 'Bạn không có quyền cập nhật sự kiện của câu lạc bộ này.');
-        }
+        $this->authorizeEventManagement($user, $event->MaCLB, 'Bạn không có quyền cập nhật sự kiện của câu lạc bộ này.');
 
-        $newClubId = $request->integer('MaCLB') ?: null;
-        if ($newClubId !== null && $newClubId !== $event->MaCLB && $user !== null && ! $this->cauLacBoService->canManageClub($user, $newClubId)) {
-            abort(403, 'Bạn không có quyền chuyển sự kiện sang câu lạc bộ này.');
+        if ($request->exists('MaCLB')) {
+            $newClubId = $request->integer('MaCLB') ?: null;
+            if ($newClubId !== $event->MaCLB) {
+                $this->authorizeEventManagement($user, $newClubId, 'Bạn không có quyền chuyển sự kiện sang câu lạc bộ này.');
+            }
         }
 
         $updatedEvent = $this->suKienService->update($id, $request->validated());
@@ -354,9 +340,7 @@ class SuKienController extends Controller
     {
         $event = $this->suKienService->getById($id);
         $user = $request->user() instanceof NguoiDung ? $request->user() : null;
-        if ($event->MaCLB !== null && $user !== null && ! $this->cauLacBoService->canManageClub($user, $event->MaCLB)) {
-            abort(403, 'Bạn không có quyền xóa sự kiện của câu lạc bộ này.');
-        }
+        $this->authorizeEventManagement($user, $event->MaCLB, 'Bạn không có quyền xóa sự kiện của câu lạc bộ này.');
 
         $clubId = $this->suKienService->deleteAndGetClubId($id);
 
@@ -366,7 +350,14 @@ class SuKienController extends Controller
 
     public function bulk(BulkSuKienRequest $request)
     {
+        $user = $request->user() instanceof NguoiDung ? $request->user() : null;
         $validated = $request->validated();
+        $events = SuKien::query()->whereIn('MaSuKien', $validated['event_ids'])->get();
+
+        foreach ($events as $event) {
+            $this->authorizeEventManagement($user, $event->MaCLB, 'Bạn không có quyền thực hiện thao tác hàng loạt trên sự kiện này.');
+        }
+
         $message = $this->suKienService->performBulkAction(
             $validated['event_ids'],
             $validated['action'],
@@ -374,5 +365,24 @@ class SuKienController extends Controller
 
         return redirect()->route('sukien.index', $request->only('trang_thai', 'marked', 'q', 'page', 'ma_clb'))
             ->with('success', $message);
+    }
+
+    private function authorizeEventManagement(?NguoiDung $user, ?int $clubId, string $forbiddenMessage): void
+    {
+        if ($user === null) {
+            abort(403, $forbiddenMessage);
+        }
+
+        if ($clubId === null) {
+            if ($user->VaiTro !== NguoiDungVaiTro::ADMIN) {
+                abort(403, 'Chỉ Quản trị viên mới có quyền thao tác trên sự kiện chung.');
+            }
+
+            return;
+        }
+
+        if (! $this->cauLacBoService->canManageClub($user, $clubId)) {
+            abort(403, $forbiddenMessage);
+        }
     }
 }
