@@ -17,15 +17,18 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
 
 class SuKienService
 {
+    public function __construct(
+        private readonly PersistentFileService $persistentFiles,
+    ) {}
+
     /**
-     * Lấy toàn bộ danh sách sự kiện sắp xếp mới nhất.
+     * [LẤY TẤT CẢ SỰ KIỆN]
+     * - Trả về toàn bộ danh sách sự kiện sắp xếp theo ngày tạo mới nhất.
      */
     public function getAll(): Collection
     {
@@ -33,6 +36,14 @@ class SuKienService
     }
 
     /**
+     * [LẤY DỮ LIỆU DANH SÁCH SỰ KIỆN]
+     * - Lọc theo mã CLB ($clubId) nếu có chỉ định.
+     * - Lọc theo trạng thái sự kiện: Chưa mở đăng ký, Đang mở đăng ký, Đã đóng đăng ký, Đang/sắp diễn ra.
+     * - Lọc theo sự kiện đánh dấu quan trọng (starredOnly).
+     * - Tìm kiếm theo tên sự kiện, địa điểm hoặc mã sự kiện ($search).
+     * - Thống kê số lượng sự kiện theo từng trạng thái.
+     * - Phân trang 10 sự kiện/trang.
+     *
      * @return array{
      *     suKiens: LengthAwarePaginator,
      *     filter: ?string,
@@ -100,6 +111,13 @@ class SuKienService
         ];
     }
 
+    /**
+     * [LỌC SỰ KIỆN THEO MỐC THỜI GIAN THỰC TẾ]
+     * - CHUA_MO_DANG_KY: Thời gian mở đăng ký > hiện tại.
+     * - DANG_MO_DANG_KY: Đang trong thời gian mở đăng ký (MoDangKy <= now < DongDangKy).
+     * - DA_DONG_DANG_KY: Đã hết hạn đăng ký hoặc sự kiện đã kết thúc.
+     * - SAP_DIEN_RA: Đang diễn ra sự kiện (BatDau <= now < KetThuc).
+     */
     private function applyStatusFilter(Builder $query, SuKienTrangThai $status, Carbon $now): void
     {
         match ($status) {
@@ -120,6 +138,8 @@ class SuKienService
     }
 
     /**
+     * [LẤY DỮ LIỆU CHỈNH SỬA SỰ KIỆN]
+     *
      * @return array{suKien: SuKien}
      */
     public function getEditData(string $maSuKien): array
@@ -128,13 +148,21 @@ class SuKienService
     }
 
     /**
-     * Tìm sự kiện theo mã, nếu không thấy tự bắn lỗi 404.
+     * [LẤY CHI TIẾT SỰ KIỆN THEO ID]
+     * - Tự động ném lỗi 404 ModelNotFoundException nếu không tìm thấy.
      */
     public function getById(string $maSuKien): SuKien
     {
         return SuKien::findOrFail($maSuKien);
     }
 
+    /**
+     * [TẠO SỰ KIỆN MỚI]
+     * - Xử lý loại sự kiện: nếu là sự kiện công khai thì xóa phân loại nội bộ.
+     * - Upload file ảnh nền vào disk public ('events/backgrounds').
+     * - Lưu sự kiện vào CSDL.
+     * - Tự động xóa file ảnh nền nếu xảy ra lỗi ngoại lệ.
+     */
     public function create(array $data): SuKien
     {
         $loaiSuKien = $data['LoaiSuKien'] ?? SuKienLoai::NOI_BO->value;
@@ -148,20 +176,27 @@ class SuKienService
         $storedPath = $image instanceof UploadedFile ? $this->storeBackgroundImage($image) : null;
 
         if ($storedPath !== null) {
-            $data['URLAnhNen'] = Storage::disk('public')->url($storedPath);
+            $data['URLAnhNen'] = $this->persistentFiles->url($storedPath, 'public');
         }
 
         try {
             return SuKien::create($data);
         } catch (Throwable $exception) {
             if ($storedPath !== null) {
-                Storage::disk('public')->delete($storedPath);
+                $this->persistentFiles->delete($storedPath, 'public');
             }
 
             throw $exception;
         }
     }
 
+    /**
+     * [CẬP NHẬT THÔNG TIN SỰ KIỆN]
+     * - Cập nhật thông tin chi tiết của sự kiện.
+     * - Upload ảnh nền mới nếu có tải lên.
+     * - Sau khi cập nhật thành công, xóa ảnh nền cũ trên disk public.
+     * - Tự động xóa ảnh mới nếu cập nhật thất bại.
+     */
     public function update(string $maSuKien, array $data): SuKien
     {
         $suKien = $this->getById($maSuKien);
@@ -176,7 +211,7 @@ class SuKienService
         $storedPath = $image instanceof UploadedFile ? $this->storeBackgroundImage($image) : null;
 
         if ($storedPath !== null) {
-            $data['URLAnhNen'] = Storage::disk('public')->url($storedPath);
+            $data['URLAnhNen'] = $this->persistentFiles->url($storedPath, 'public');
         } elseif (! is_string($image)) {
             unset($data['URLAnhNen']);
         }
@@ -185,7 +220,7 @@ class SuKienService
             $suKien->update($data);
         } catch (Throwable $exception) {
             if ($storedPath !== null) {
-                Storage::disk('public')->delete($storedPath);
+                $this->persistentFiles->delete($storedPath, 'public');
             }
 
             throw $exception;
@@ -198,41 +233,41 @@ class SuKienService
         return $suKien;
     }
 
+    /**
+     * [LƯU FILE ẢNH NỀN SỰ KIỆN]
+     * - Lưu file ảnh vào thư mục 'events/backgrounds' trên disk public.
+     */
     private function storeBackgroundImage(UploadedFile $image): string
     {
-        $path = $image->store('events/backgrounds', 'public');
-
-        if ($path === false) {
-            throw new \RuntimeException('Không thể lưu ảnh nền sự kiện vào bộ nhớ.');
-        }
-
-        return $path;
+        return $this->persistentFiles->store($image, 'events/backgrounds', 'public', 'Không thể lưu ảnh nền sự kiện vào bộ nhớ.');
     }
 
+    /**
+     * [XÓA ẢNH NỀN CŨ CỦA SỰ KIỆN]
+     * - Xóa file ảnh cũ trên disk public khi người dùng cập nhật ảnh nền mới.
+     */
     private function deleteStoredBackgroundImage(?string $url): void
     {
-        if ($url === null) {
-            return;
-        }
-
-        $parsedPath = parse_url($url, PHP_URL_PATH) ?? $url;
-        $path = ltrim(preg_replace('#^/storage/#', '', $parsedPath), '/');
-
-        if (! str_starts_with($path, 'events/backgrounds/')) {
-            return;
-        }
-
-        $publicDisk = Storage::disk('public');
-        if ($path !== '' && $publicDisk->exists($path) && ! $publicDisk->delete($path)) {
-            Log::warning('Could not delete replaced event background image.', ['path' => $path]);
-        }
+        $this->persistentFiles->deleteManagedUrl(
+            $url,
+            '#^events/backgrounds/[A-Za-z0-9._-]+$#',
+            'public',
+            'Could not delete replaced event background image.',
+        );
     }
 
+    /**
+     * [XÓA SỰ KIỆN THEO ID]
+     */
     public function delete(string $maSuKien): bool
     {
         return $this->getById($maSuKien)->delete();
     }
 
+    /**
+     * [XÓA SỰ KIỆN & LẤY MÃ CLB LIÊN KẾT]
+     * - Xóa sự kiện và trả về MaCLB để controller chuyển hướng về đúng trang của CLB.
+     */
     public function deleteAndGetClubId(string $maSuKien): ?int
     {
         $suKien = $this->getById($maSuKien);
@@ -243,6 +278,8 @@ class SuKienService
     }
 
     /**
+     * [ĐÁNH DẤU / BỎ ĐÁNH DẤU SAO QUAN TRỌNG HÀNG LOẠT]
+     *
      * @param  array<int, int>  $ids
      */
     public function setMarked(array $ids, bool $marked): int
@@ -251,6 +288,8 @@ class SuKienService
     }
 
     /**
+     * [XÓA HÀNG LOẠT NHIỀU SỰ KIỆN]
+     *
      * @param  array<int, int>  $ids
      */
     public function deleteMany(array $ids): int
@@ -259,6 +298,11 @@ class SuKienService
     }
 
     /**
+     * [THỰC HIỆN THAO TÁC HÀNG LOẠT TRÊN DANH SÁCH SỰ KIỆN]
+     * - 'delete': Xóa tất cả các sự kiện có trong danh sách $ids.
+     * - 'mark': Đánh dấu quan trọng cho các sự kiện được chọn.
+     * - Khác: Bỏ đánh dấu các sự kiện được chọn.
+     *
      * @param  array<int, int>  $ids
      */
     public function performBulkAction(array $ids, string $action): string
@@ -682,7 +726,6 @@ class SuKienService
 
     /**
      * Xử lý lượt tự quét QR điểm danh của người tham gia.
-     * Kiểm tra người dùng có trong danh sách đăng ký (dang_kies) và đối chiếu thông tin cá nhân nếu có gửi kèm.
      *
      * @param  array<string, mixed>  $submittedInfo
      * @return array{

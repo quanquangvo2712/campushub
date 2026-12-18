@@ -13,21 +13,25 @@ use Illuminate\Validation\ValidationException;
 class PasswordResetService
 {
     private const CACHE_PREFIX = 'password_reset:';
+
     private const TTL_SECONDS = 600;          // OTP sống 10 phút
+
     private const VERIFIED_TTL = 300;          // Sau khi verify, có 5 phút để đổi pass
+
     private const RESEND_COOLDOWN = 60;
+
     private const MAX_ATTEMPTS = 5;
 
     public function sendOtp(string $email): bool
     {
         $email = Str::lower($email);
-        $cacheKey = self::CACHE_PREFIX . $email;
+        $cacheKey = self::CACHE_PREFIX.$email;
 
         $this->ensureNotCoolingDown($cacheKey);
 
         // Set cooldown luôn (kể cả email không tồn tại) để tránh enumeration
-        Cache::put($cacheKey . ':cooldown', true, self::RESEND_COOLDOWN);
-        Cache::forget($cacheKey . ':verified');
+        Cache::put($cacheKey.':cooldown', true, self::RESEND_COOLDOWN);
+        Cache::forget($cacheKey.':verified');
 
         $user = NguoiDung::query()->where('Email', $email)->first();
         if ($user === null) {
@@ -38,11 +42,11 @@ class PasswordResetService
 
         Cache::put($cacheKey, [
             'otp_hash' => Hash::make($otp),
-            'email'    => $email,
+            'email' => $email,
             'attempts' => 0,
         ], self::TTL_SECONDS);
 
-        Mail::to($email)->send(new PasswordResetOtpMail($otp, $user->HoTen));
+        $this->dispatchResetMail($email, $user->HoTen, $otp, $cacheKey);
 
         return true;
     }
@@ -50,7 +54,7 @@ class PasswordResetService
     public function resend(string $email): bool
     {
         $email = Str::lower($email);
-        $cacheKey = self::CACHE_PREFIX . $email;
+        $cacheKey = self::CACHE_PREFIX.$email;
         $entry = Cache::get($cacheKey);
 
         if (! $entry) {
@@ -64,15 +68,16 @@ class PasswordResetService
             return false;
         }
 
+        $previousEntry = $entry;
         $otp = (string) random_int(100000, 999999);
 
         $entry['otp_hash'] = Hash::make($otp);
         $entry['attempts'] = 0;
 
         Cache::put($cacheKey, $entry, self::TTL_SECONDS);
-        Cache::put($cacheKey . ':cooldown', true, self::RESEND_COOLDOWN);
+        Cache::put($cacheKey.':cooldown', true, self::RESEND_COOLDOWN);
 
-        Mail::to($email)->send(new PasswordResetOtpMail($otp, $user->HoTen));
+        $this->dispatchResetMail($email, $user->HoTen, $otp, $cacheKey, $previousEntry);
 
         return true;
     }
@@ -85,7 +90,7 @@ class PasswordResetService
     public function verifyOtp(string $email, string $otp): void
     {
         $email = Str::lower($email);
-        $cacheKey = self::CACHE_PREFIX . $email;
+        $cacheKey = self::CACHE_PREFIX.$email;
         $entry = Cache::get($cacheKey);
 
         if (! $entry) {
@@ -99,7 +104,7 @@ class PasswordResetService
         if ($attempts >= self::MAX_ATTEMPTS) {
             $this->clear($email);
             throw ValidationException::withMessages([
-                'otp' => 'Bạn đã nhập sai quá ' . self::MAX_ATTEMPTS . ' lần. Vui lòng quay lại trang Quên mật khẩu.',
+                'otp' => 'Bạn đã nhập sai quá '.self::MAX_ATTEMPTS.' lần. Vui lòng quay lại trang Quên mật khẩu.',
             ]);
         }
 
@@ -115,8 +120,8 @@ class PasswordResetService
 
         // OTP đúng → xoá OTP, đánh dấu verified
         Cache::forget($cacheKey);
-        Cache::forget($cacheKey . ':cooldown');
-        Cache::put($cacheKey . ':verified', true, self::VERIFIED_TTL);
+        Cache::forget($cacheKey.':cooldown');
+        Cache::put($cacheKey.':verified', true, self::VERIFIED_TTL);
     }
 
     /**
@@ -125,7 +130,7 @@ class PasswordResetService
     public function resetPassword(string $email, string $newPassword): ?NguoiDung
     {
         $email = Str::lower($email);
-        $verifiedKey = self::CACHE_PREFIX . $email . ':verified';
+        $verifiedKey = self::CACHE_PREFIX.$email.':verified';
 
         if (! Cache::has($verifiedKey)) {
             throw ValidationException::withMessages([
@@ -148,22 +153,47 @@ class PasswordResetService
 
     public function isVerified(string $email): bool
     {
-        return Cache::has(self::CACHE_PREFIX . Str::lower($email) . ':verified');
+        return Cache::has(self::CACHE_PREFIX.Str::lower($email).':verified');
     }
 
     private function clear(string $email): void
     {
-        $cacheKey = self::CACHE_PREFIX . Str::lower($email);
+        $cacheKey = self::CACHE_PREFIX.Str::lower($email);
         Cache::forget($cacheKey);
-        Cache::forget($cacheKey . ':cooldown');
-        Cache::forget($cacheKey . ':verified');
+        Cache::forget($cacheKey.':cooldown');
+        Cache::forget($cacheKey.':verified');
     }
 
     private function ensureNotCoolingDown(string $cacheKey): void
     {
-        if (Cache::has($cacheKey . ':cooldown')) {
+        if (Cache::has($cacheKey.':cooldown')) {
             throw ValidationException::withMessages([
                 'Email' => 'Vui lòng chờ ít nhất 60 giây trước khi yêu cầu mã mới.',
+            ]);
+        }
+    }
+
+    private function dispatchResetMail(
+        string $email,
+        string $hoTen,
+        string $otp,
+        string $cacheKey,
+        ?array $previousEntry = null,
+    ): void {
+        try {
+            Mail::to($email)->send(new PasswordResetOtpMail($otp, $hoTen));
+        } catch (\Throwable $exception) {
+            report($exception);
+            Cache::forget($cacheKey.':cooldown');
+
+            if ($previousEntry !== null) {
+                Cache::put($cacheKey, $previousEntry, self::TTL_SECONDS);
+            } else {
+                Cache::forget($cacheKey);
+            }
+
+            throw ValidationException::withMessages([
+                'Email' => 'Không thể gửi email đặt lại mật khẩu lúc này. Vui lòng kiểm tra cấu hình máy chủ gửi mail.',
             ]);
         }
     }
